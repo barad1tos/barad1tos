@@ -2,7 +2,8 @@
 
 Some random DevOps with a passion for both the hardware and software parts of his life.
 
-Love creating comfortable, functional things by eliminating unnecessary movements. The best action is an absence of action, while functionality is unaffected.
+I love creating comfortable, functional things by eliminating unnecessary movement. 
+The best action is an absence of action, as long as functionality isn't affected.
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
