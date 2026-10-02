@@ -1,8 +1,8 @@
 ## Hi there!
 
-Some random DevOps with a passion for both hardware and software parts of his way.
+Some random DevOps with a passion for both the hardware and software parts of his life.
 
-Love creating comfortable, functional things based on the principle of eliminating unnecessary movements. The best action is no action at all, while fully preserving functionality.
+Love creating comfortable, functional things by eliminating unnecessary movements. The best action is an absence of action, while functionality is unaffected.
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
