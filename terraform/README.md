@@ -12,6 +12,10 @@ Run `prek run --all-files` at the repository root. The shared Git hook runs
 The first run installs pinned hooks in the prek cache. Use Go, Python 3.12,
 ShellCheck, Terraform 1.13.x, TFLint and Node.js 24 or newer on the development machine.
 
+Gitleaks scans the staged diff and redacts matching values. Run `prek run gitleaks`
+after staging changes to repeat the check. This hook only checks the index, even
+during a full prek run.
+
 Biome checks formatting, imports and lint rules on staged JavaScript and JSON files.
 Run `prek run biome-ci --all-files` to check them all. The `node-test` hook runs both
 Node.js suites when the JavaScript, profile README, Wrangler configuration or hooks
