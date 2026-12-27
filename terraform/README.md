@@ -61,10 +61,10 @@ Review the resulting lock file before staging it.
 
 ## Build and test
 
-Use Terraform 1.13.x, Node.js and TFLint. Run from the repository root. Keep `worker/wrangler.jsonc` valid JSON because Terraform reads the same settings. Rebuild after editing the Worker. Terraform checks the entry point against the source map and the bundle against its build checksum.
+Use prek, Terraform 1.13.x, Node.js and TFLint. Run from the repository root. Keep `worker/wrangler.jsonc` valid JSON because Terraform reads the same settings. Rebuild after editing the Worker. Terraform checks the entry point against the source map and the bundle against its build checksum.
 
 ```sh
-node --test worker/widget.test.mjs terraform/worker/allow-release.test.mjs &&
+prek run node-test --all-files --verbose &&
 TF_VAR_build_dir=$(mktemp -d "${TMPDIR:-/tmp}/profile-lastfm-build.XXXXXX") &&
 export TF_VAR_build_dir &&
 (cd worker && npx --yes wrangler@4.177.0 deploy --dry-run --keep-vars --outdir "$TF_VAR_build_dir") &&
@@ -83,11 +83,14 @@ Use a fresh build directory outside the checkout so generated JavaScript stays s
 
 ## GitHub Actions
 
-[Last.fm Worker](https://github.com/barad1tos/barad1tos/actions/workflows/deploy-worker.yml) checks pull requests to `main` that touch
-`worker/`, `terraform/worker/` or the workflow. Verification builds the bundle and runs tests without
-production credentials. Only a push associated with a merged PR on `main` can pass the tested bundle
-to the deployment job. The job rejects stale inputs and uses the `production` environment, restricted
-to the `main` branch.
+[Last.fm Worker](https://github.com/barad1tos/barad1tos/actions/workflows/deploy-worker.yml) checks every pull request to `main`.
+Before building the bundle, CI runs the same `node-test` hook as local commits.
+The [prek configuration](../.pre-commit-config.yaml) defines the coverage thresholds for both.
+Verification runs without production credentials.
+
+Pushes to `main` trigger the workflow only for changes to `worker/`, `terraform/worker/` or the workflow itself.
+Only a push associated with a merged PR can pass the tested bundle to the deployment job.
+The job rejects stale inputs and uses the `production` environment, restricted to `main`.
 
 Configure these environment secrets separately from local credentials.
 
