@@ -13,4 +13,7 @@ for root in terraform/bootstrap terraform/worker; do
     fi
   )
 done
-tflint --chdir=terraform --recursive
+tflint --chdir=terraform --recursive \
+  --enable-rule=terraform_naming_convention \
+  --enable-rule=terraform_documented_variables \
+  --enable-rule=terraform_documented_outputs

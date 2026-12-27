@@ -25,6 +25,20 @@ scans Terraform and GitHub Actions. The [local policy](../.checkov/preserve-reso
 requires deletion protection for persistent resources. Worker versions and
 deployments are replaced during releases.
 
+TFLint checks naming conventions and descriptions for variables and outputs.
+The provider lock hook checks for enough hashes per provider when a lock file
+changes. It cannot identify platforms from hashes alone. After changing provider
+requirements, refresh the affected root with Terraform as shown for bootstrap below.
+
+```sh
+TF_DATA_DIR="$PWD/terraform/bootstrap/.terraform/prek" \
+  terraform -chdir=terraform/bootstrap init -backend=false -input=false
+TF_DATA_DIR="$PWD/terraform/bootstrap/.terraform/prek" \
+  terraform -chdir=terraform/bootstrap providers lock -platform=darwin_arm64 -platform=linux_amd64
+```
+
+Review the resulting lock file before staging it.
+
 ## Build and test
 
 Use Terraform 1.13.x, Node.js and TFLint. Run from the repository root. Keep `worker/wrangler.jsonc` valid JSON because Terraform reads the same settings. Rebuild after editing the Worker. Terraform checks the entry point against the source map and the bundle against its build checksum.
