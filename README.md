@@ -3,8 +3,9 @@
   <img width="100%" src="assets/profile.svg" alt="Roman Borodavkin — DevOps Engineer · Toolmaker">
 </picture>
 
-I build infrastructure, developer tools and interfaces that get out of your way.<br>
-*The best interaction is the one you never have to make.*
+I work in DevOps. In my spare time, I build tools that save me a few clicks.
+
+<img src="assets/quote.svg" alt="" align="middle">*The best interaction is the one you never have to make.*
 
 <picture>
   <source media="(max-width: 640px)" srcset="assets/stack-small.svg">
