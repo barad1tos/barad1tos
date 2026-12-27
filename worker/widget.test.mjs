@@ -7,12 +7,16 @@ const base = "https://profile-lastfm.barad1tos.workers.dev";
 const environment = { LASTFM_API_KEY: "test-only" };
 const track = { artist: { "#text": "A & B" }, name: "<title> — Song" };
 const start = Date.UTC(2026, 11, 27);
+let nextStart = start;
 
-async function setup(context, result) {
-  const { default: worker } = await import(`./widget.mjs?case=${encodeURIComponent(context.name)}`);
+function setup(context, result) {
+  // Use one module for coverage and start each case after the previous cache entry expires.
+  context.mock.timers.enable({ apis: ["Date"], now: nextStart });
+  context.after(() => {
+    nextStart = Date.now() + 31000;
+  });
   const request = (path = "/dark.svg", method = "GET") =>
-    worker.fetch(new Request(base + path, { method }), environment);
-  context.mock.timers.enable({ apis: ["Date"], now: start });
+    profileWorker.fetch(new Request(base + path, { method }), environment);
   const api = context.mock.method(globalThis, "fetch", async (url, options) => {
     const endpoint = new URL(url);
     assert.equal(endpoint.origin, "https://ws.audioscrobbler.com");
@@ -34,7 +38,7 @@ test("GitHub can select the layout and motion independently of the theme", async
   const sources = readme.split("\n").filter((line) => line.includes(base));
   // GitHub replaces color-scheme media queries, including their width and motion conditions.
   assert.equal(sources.length, 4);
-  const { request } = await setup(context, () => recent({ ...track, "@attr": { nowplaying: "true" } }));
+  const { request } = setup(context, () => recent({ ...track, "@attr": { nowplaying: "true" } }));
   for (const source of sources) {
     assert.doesNotMatch(source, /prefers-color-scheme/);
     const path = source.split(base)[1].split('"')[0].replaceAll("&amp;", "&");
@@ -59,20 +63,20 @@ test("HEAD returns the SVG headers without a body or a Last.fm key", async () =>
 
 test("titles replace XML-invalid characters while keeping valid supplementary text", async (context) => {
   const invalid = "\0\u{D800}\u{FFFE}\u{FFFF}";
-  const { request } = await setup(context, () => recent({ artist: { "#text": "A" }, name: "B" + invalid + "🎵&C" }));
+  const { request } = setup(context, () => recent({ artist: { "#text": "A" }, name: "B" + invalid + "🎵&C" }));
   const svg = await (await request("/track.svg")).text();
   assert.match(svg, /A — B {4}🎵&amp;C/);
 });
 
 test("rejects unrelated requests without calling Last.fm", async (context) => {
-  const { api, request } = await setup(context, () => recent(track));
+  const { api, request } = setup(context, () => recent(track));
   assert.equal((await request("/")).status, 404);
   assert.equal((await request("/dark.svg", "POST")).status, 405);
   assert.equal(api.mock.callCount(), 0);
 });
 
 test("unavailable service never presents stale listening activity", async (context) => {
-  const { api, request } = await setup(context, () => {
+  const { api, request } = setup(context, () => {
     throw new Error("private upstream detail");
   });
   for (const response of [
@@ -111,7 +115,7 @@ test("playback labels depend on the API flag and scrobble timestamp", () => {
 });
 
 test("only current music animates, across themes and a cache refresh", async (context) => {
-  const { api, request } = await setup(context, () => recent({ ...track, "@attr": { nowplaying: "true" } }));
+  const { api, request } = setup(context, () => recent({ ...track, "@attr": { nowplaying: "true" } }));
   const response = await request();
   assert.match(response.headers.get("Content-Type"), /image\/svg\+xml/);
   assert.match(response.headers.get("Cache-Control"), /no-cache/);
@@ -132,7 +136,7 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.equal(api.mock.callCount(), 1);
 
   context.mock.timers.tick(31000);
-  api.mock.mockImplementation(() => recent({ ...track, date: { uts: String(start / 1000 - 900) } }));
+  api.mock.mockImplementation(() => recent({ ...track, date: { uts: String(Date.now() / 1000 - 900) } }));
   const previous = await (await request()).text();
   assert.equal(api.mock.callCount(), 2);
   assert.match(previous, /Last played/);
@@ -165,11 +169,11 @@ test("only current music animates, across themes and a cache refresh", async (co
 });
 
 test("short tracks line up with the desktop stack and leave a 46 px gap before the time", async (context) => {
-  const { request } = await setup(context, () =>
+  const { request } = setup(context, () =>
     recent({
       artist: { "#text": "ТНМК" },
       name: "Гріх",
-      date: { uts: String(start / 1000 - 1620) },
+      date: { uts: String(Date.now() / 1000 - 1620) },
     }),
   );
   const svg = await (await request("/track.svg")).text();
@@ -178,7 +182,7 @@ test("short tracks line up with the desktop stack and leave a 46 px gap before t
 
 test("short mobile tracks stay inline with 46 px gaps", async (context) => {
   const item = { artist: { "#text": "ТНМК" }, name: "Гріх", "@attr": { nowplaying: "true" } };
-  const { request } = await setup(context, () => recent(item));
+  const { request } = setup(context, () => recent(item));
   for (const live of [true, false]) {
     item["@attr"].nowplaying = String(live);
     item.date = { uts: String(Date.now() / 1000 - 900) };
@@ -192,7 +196,7 @@ test("short mobile tracks stay inline with 46 px gaps", async (context) => {
 
 test("wide titles leave room for the timestamp at both sizes", async (context) => {
   let item;
-  const { request } = await setup(context, () => recent(item));
+  const { request } = setup(context, () => recent(item));
   for (const [artist, name, path, maxWidth] of [
     ["W".repeat(12), "W".repeat(13), "/track.svg", 536],
     ["W".repeat(12), "W".repeat(13), "/track.svg?compact=1", 198],
@@ -213,7 +217,7 @@ test("desktop keeps the full title on one line and mobile wraps at word boundari
   const name = "ТЕЦ (feat. Andrii Bar and Friends) — Live Session";
   const title = artist + " — " + name;
   const item = { artist: { "#text": artist }, name };
-  const { request } = await setup(context, () => recent(item));
+  const { request } = setup(context, () => recent(item));
   for (const live of [true, false]) {
     item["@attr"] = { nowplaying: String(live) };
     item.date = { uts: String(Date.now() / 1000 - 3540) };
@@ -239,7 +243,7 @@ test("desktop keeps the full title on one line and mobile wraps at word boundari
 test("compact rows keep graphemes intact and escape user text", async (context) => {
   const unit = "👩🏽‍💻e\u0301";
   const name = unit.repeat(40) + " <&>";
-  const { request } = await setup(context, () => recent({ artist: { "#text": "A" }, name }));
+  const { request } = setup(context, () => recent({ artist: { "#text": "A" }, name }));
   const svg = await (await request("/track.svg?compact=1&motion=off")).text();
   assert.equal(svg.match(/👩🏽‍💻/gu)?.length, 40);
   assert.equal(svg.match(/e\u0301/gu)?.length, 40);
@@ -250,7 +254,7 @@ test("compact rows keep graphemes intact and escape user text", async (context) 
 test("a word filling the compact row leaves no blank line before the next word", async (context) => {
   const name = "a".repeat(41) + " " + "b".repeat(45);
   const item = { artist: { "#text": "A" }, name, "@attr": { nowplaying: "true" } };
-  const { request } = await setup(context, () => recent(item));
+  const { request } = setup(context, () => recent(item));
   const svg = await (await request("/track.svg?compact=1")).text();
   const rows = [...svg.matchAll(/<tspan x="30" dy="18"[^>]*>([^<]*)<\/tspan>/g)];
   assert.equal(rows.map((row) => row[1]).join(""), "A — " + name);

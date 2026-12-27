@@ -21,6 +21,10 @@ Run `prek run biome-ci --all-files` to check them all. The `node-test` hook runs
 Node.js suites when the JavaScript, profile README, Wrangler configuration or hooks
 change. Use `node --test` to run them directly.
 
+Run `node --test --experimental-test-coverage` for a local coverage report.
+The widget tests share one module and advance the mock clock between cases.
+Importing a fresh URL per test splits coverage across copies of the same file.
+
 Both Terraform roots use their own `.terraform/prek` directory for validation with
 the backend disabled and read-only dependency locks. Bootstrap tests use mock
 providers. Worker tests run in CI with the built bundle. Local checks need no
