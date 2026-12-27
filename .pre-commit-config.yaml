@@ -1,0 +1,46 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: detect-private-key
+      - id: check-yaml
+      - id: check-json
+        # Terraform reads wrangler.jsonc with jsondecode.
+        types: [file]
+        files: '(\.json$|^worker/wrangler\.jsonc$)'
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+    hooks:
+      - id: actionlint
+        # actionlint otherwise skips shell analysis when ShellCheck is missing.
+        entry: bash -ec 'shellcheck --version && exec actionlint "$@"' --
+
+  - repo: local
+    hooks:
+      - id: shellcheck
+        name: ShellCheck
+        language: system
+        entry: shellcheck
+        types: [shell]
+
+      - id: terraform
+        name: Terraform format, validation and TFLint
+        language: system
+        entry: bash scripts/check-terraform.sh
+        files: ^(terraform/.*\.(tf(vars)?(\.json)?|hcl)|worker/wrangler\.jsonc|scripts/check-terraform\.sh|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+      - id: checkov
+        name: Checkov for Terraform and GitHub Actions
+        language: python
+        language_version: python3.12
+        additional_dependencies: [checkov==3.4.18]
+        entry: checkov -d . --framework terraform github_actions --external-checks-dir .checkov --compact
+        files: ^(terraform/.*\.(tf(vars)?(\.json)?|hcl)|\.checkov/.*\.ya?ml|\.github/workflows/.*\.ya?ml|\.pre-commit-config\.yaml)$
+        pass_filenames: false
