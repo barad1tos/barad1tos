@@ -30,6 +30,10 @@ emitting files. Wrangler generates temporary runtime declarations from the
 Worker configuration. The release script and tests use Node.js 24 types.
 Prek installs the pinned tools in its own cache.
 
+Changes under `worker/` or to `.pre-commit-config.yaml` also trigger a local
+Wrangler build. Run `prek run wrangler-dry-run --all-files` to repeat it.
+The hook shares the pinned tools with `check-js` and never uploads the bundle.
+
 Both Terraform roots use their own `.terraform/prek` directory for validation with
 the backend disabled and read-only dependency locks. Bootstrap tests use mock
 providers. Worker tests run in CI with the built bundle. Local checks need no
