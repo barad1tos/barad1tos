@@ -11,6 +11,7 @@ override_module {
 }
 
 variables {
+  budget_email       = "alerts@example.org"
   account_id         = "0123456789abcdef0123456789abcdef"
   bucket_name        = "test-profile-state"
   worker_bucket_name = "test-worker-state"
@@ -158,4 +159,27 @@ run "reject_ambiguous_permission" {
   }
 
   expect_failures = [cloudflare_account_token.deploy]
+}
+
+run "usage_alert" {
+  command = plan
+
+  assert {
+    condition = (
+      cloudflare_notification_policy.budget.account_id == var.account_id &&
+      cloudflare_notification_policy.budget.enabled &&
+      cloudflare_notification_policy.budget.alert_type == "billing_budget_alert" &&
+      one(cloudflare_notification_policy.budget.filters.total_spend_dollars) == "5" &&
+      one(cloudflare_notification_policy.budget.mechanisms.email).id == var.budget_email
+    )
+    error_message = "Send one email to the existing recipient at USD 5."
+  }
+}
+
+run "reject_missing_recipient" {
+  command = plan
+  variables {
+    budget_email = " "
+  }
+  expect_failures = [var.budget_email]
 }
