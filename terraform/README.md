@@ -1,7 +1,7 @@
 # Last.fm infrastructure
 
 The [Worker source directory](../worker/) contains the JavaScript, Node.js tests and Wrangler configuration.
-Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap](bootstrap/) for both state buckets and deployment access.
+Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap](bootstrap/) for state buckets, deployment access and the usage alert.
 
 Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version and the deployment serving 100% of traffic. Wrangler builds the JavaScript locally. The profile README and SVGs stay in Git.
 
@@ -76,13 +76,18 @@ terraform -chdir=terraform/worker plan -detailed-exitcode
 
 The version inherits `LASTFM_API_KEY` from the latest uploaded version. Verify that version has the secret before a release. For a new installation, bootstrap the Worker with this secret in Cloudflare first. Never pass the key to Terraform. Avoid separate Wrangler deployments once Terraform manages traffic.
 
-## R2 bootstrap
+## Infrastructure bootstrap
 
 Use the original ignored `terraform/state.tfbackend` and its own S3 credentials for bootstrap only.
 GitHub Actions never initializes bootstrap. `storage.tf` keeps the two Standard buckets separate.
 `access.tf` scopes each object token to one bucket and the deployment token to one Worker.
 Local access and Actions use distinct tokens for the Worker bucket. The `permissions/` module
 looks up roles by name. Missing or ambiguous matches stop the plan.
+
+The USD 5 policy in `notifications.tf` sends an account-wide usage email. Charges can continue
+above the threshold. The automatic Cloudflare alert stays outside Terraform.
+Supply its matching recipient through `TF_VAR_budget_email`. The address is stored in private
+bootstrap state and redacted in the CLI. Keep it out of Git.
 
 Run these checks without credentials before importing.
 
@@ -97,7 +102,7 @@ tflint --chdir=terraform/bootstrap --recursive
 Set `TF_VAR_account_id` to the account ID, `TF_VAR_bucket_name` to the bucket in `state.tfbackend`,
 `TF_VAR_worker_bucket_name` to the bucket in `worker.tfbackend` and `TF_VAR_worker_id` to the
 immutable ID of `profile-lastfm` from the Worker state. Use a separate
-`CLOUDFLARE_API_TOKEN` with Workers R2 Storage Read and Account API Tokens Read for the
+`CLOUDFLARE_API_TOKEN` with Workers R2 Storage Read, Account API Tokens Read and Notifications Read for the
 same account. The S3 access key ID identifies the existing account token. Import reads
 its policy without recovering its secret. Keep the S3 credentials in a credential store.
 
@@ -117,10 +122,12 @@ terraform -chdir=terraform/bootstrap import cloudflare_r2_bucket.worker "$TF_VAR
 terraform -chdir=terraform/bootstrap import 'cloudflare_account_token.worker_state["local"]' "$TF_VAR_account_id/$LOCAL_TOKEN_ID"
 terraform -chdir=terraform/bootstrap import 'cloudflare_account_token.worker_state["actions"]' "$TF_VAR_account_id/$ACTIONS_TOKEN_ID"
 terraform -chdir=terraform/bootstrap import cloudflare_account_token.deploy "$TF_VAR_account_id/$DEPLOY_TOKEN_ID"
+# Use the policy ID of the separate USD 5 alert.
+terraform -chdir=terraform/bootstrap import cloudflare_notification_policy.budget "$TF_VAR_account_id/$BUDGET_POLICY_ID"
 terraform -chdir=terraform/bootstrap plan -detailed-exitcode
 ```
 
-Expect six managed resources and exit code 0. Keep the read-only provider token and
+Expect seven managed resources and exit code 0. Keep the read-only provider token and
 `prevent_destroy` guards. Never apply a plan that creates or replaces tokens. Cloudflare
 returns a secret value on creation and the provider can persist it in state. Importing an
 existing token reads metadata only.

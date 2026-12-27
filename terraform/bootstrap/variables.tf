@@ -45,3 +45,16 @@ variable "worker_id" {
 
   nullable = false
 }
+
+variable "budget_email" {
+  description = "Existing email recipient for the account usage alert."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = trimspace(var.budget_email) != ""
+    error_message = "Provide the current recipient of the USD 5 alert."
+  }
+
+  nullable = false
+}
