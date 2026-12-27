@@ -35,10 +35,17 @@ variable "account_id" {
   nullable = false
 }
 
+variable "build_dir" {
+  description = "Directory containing the Wrangler bundle, source map and checksum for this release."
+  type        = string
+  nullable    = false
+}
+
 locals {
-  config = jsondecode(file("${path.module}/../wrangler.jsonc"))
+  worker = "${path.module}/../../worker"
+  config = jsondecode(file("${local.worker}/wrangler.jsonc"))
   module = "widget.js"
-  bundle = "${path.module}/.build/${local.module}"
+  bundle = "${var.build_dir}/${local.module}"
 }
 
 resource "cloudflare_worker" "this" {
@@ -85,7 +92,7 @@ resource "cloudflare_worker_version" "this" {
     precondition {
       condition = contains(
         jsondecode(file("${local.bundle}.map"))["sourcesContent"],
-        file("${path.module}/../${local.config["main"]}")
+        file("${local.worker}/${local.config["main"]}")
       )
       error_message = "Rebuild the Worker with Wrangler before planning a release."
     }
