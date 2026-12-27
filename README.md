@@ -5,7 +5,7 @@
 
 I work in DevOps. In my spare time, I build tools that save me a few clicks.
 
-<img src="assets/quote.svg" alt="" align="middle">*The best interaction is the one you never have to make.*
+<img src="assets/quote.svg" alt="" align="absmiddle">*The best interaction is the one you never have to make.*
 
 <picture>
   <source media="(max-width: 640px)" srcset="assets/stack-small.svg">
