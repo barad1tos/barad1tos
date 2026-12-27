@@ -3,7 +3,7 @@
   <img width="100%" src="assets/profile.svg" alt="Roman Borodavkin — DevOps Engineer · Toolmaker">
 </picture>
 
-I work in DevOps. In my spare time, I build tools that save me a few clicks.
+Some random DevOps here. In my spare time, I build tools that save me a few clicks.
 
 <img src="assets/quote.svg" alt="" align="absmiddle">*The best interaction is the one you never have to make.*
 
