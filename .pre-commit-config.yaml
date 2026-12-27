@@ -70,7 +70,7 @@ repos:
       - id: check-js
         name: Check JavaScript types for Workers and Node.js
         language: node
-        additional_dependencies: [typescript@5.9.3, "@types/node@24.19.5", wrangler@4.177.0]
+        additional_dependencies: &worker-tools [typescript@5.9.3, "@types/node@24.19.5", wrangler@4.177.0]
         entry: bash scripts/check-js.sh
         files: '(^worker/.*\.mjs$|^terraform/worker/.*\.mjs$|^worker/wrangler\.jsonc$|^scripts/check-js\.sh$|^\.pre-commit-config\.yaml$)'
         pass_filenames: false
@@ -80,4 +80,12 @@ repos:
         language: system
         entry: node --test
         files: '(\.[cm]?js$|^README\.md$|^worker/wrangler\.jsonc$|^\.pre-commit-config\.yaml$)'
+        pass_filenames: false
+
+      - id: wrangler-dry-run
+        name: Build the Worker without deploying
+        language: node
+        additional_dependencies: *worker-tools
+        entry: env WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --keep-vars --cwd worker
+        files: ^(worker/|\.pre-commit-config\.yaml$)
         pass_filenames: false
