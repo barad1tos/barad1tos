@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { playback } from "./widget.mjs";
 
 const base = "https://profile-lastfm.barad1tos.workers.dev";
 const environment = { LASTFM_API_KEY: "test-only" };
 const track = { artist: { "#text": "A & B" }, name: "<title> — Song" };
 const start = Date.UTC(2026, 11, 27);
-
 
 async function setup(context, result) {
   const { default: worker } = await import(`./widget.mjs?case=${encodeURIComponent(context.name)}`);
@@ -28,6 +28,25 @@ function recent(item) {
   return Response.json({ recenttracks: { track: [item] } });
 }
 
+test("GitHub can select the layout and motion independently of the theme", async (context) => {
+  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+  const sources = readme.split("\n").filter(line => line.includes(base));
+  // GitHub replaces color-scheme media queries, including their width and motion conditions.
+  assert.equal(sources.length, 4);
+  const { request } = await setup(context, () => recent({ ...track, "@attr": { nowplaying: "true" } }));
+  for (const source of sources) {
+    assert.doesNotMatch(source, /prefers-color-scheme/);
+    const path = source.split(base)[1].split('"')[0].replaceAll("&amp;", "&");
+    const response = await request(path);
+    assert.equal(response.status, 200);
+    const svg = await response.text();
+    assert.match(svg, /prefers-color-scheme: dark/);
+    assert.equal(svg.includes("@keyframes"), !source.includes("prefers-reduced-motion"));
+    assert.equal(svg.includes('width="340"'), source.includes("max-width: 640px"));
+    assert.doesNotMatch(svg, /Last\.fm|ago|just now/);
+  }
+});
+
 test("rejects unrelated requests without calling Last.fm", async (context) => {
   const { api, request } = await setup(context, () => recent(track));
   assert.equal((await request("/")).status, 404);
@@ -46,7 +65,7 @@ test("unavailable service never presents stale listening activity", async (conte
     assert.match(result.headers.get("X-Playback-Status"), /^(network|http-503|invalid|empty)$/);
     const svg = await result.text();
     assert.match(svg, /View profile/);
-    assert.doesNotMatch(svg, /private upstream|test-only|Listening to|@keyframes/);
+    assert.doesNotMatch(svg, /Last\.fm|private upstream|test-only|Listening to|@keyframes/);
     context.mock.timers.tick(31000);
   }
   api.mock.mockImplementation(() => recent(track));
@@ -60,7 +79,7 @@ test("playback labels depend on the API flag and scrobble timestamp", () => {
     assert.equal(state.live, false);
   }
   assert.equal(playback({ ...track, "@attr": { nowplaying: "false" } }, start).live, false);
-  assert.equal(playback({ ...track, artist: {} }, start).label, "Last.fm");
+  assert.equal(playback({ ...track, artist: {} }, start).label, "Music");
 });
 
 test("only current music animates, across themes and a cache refresh", async (context) => {
@@ -79,8 +98,8 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.match(reduced, /Listening to/);
   assert.doesNotMatch(reduced, /@keyframes/);
   const compact = await (await request("/dark.svg?compact=1&motion=off")).text();
-  assert.match(compact, /viewBox="0 0 390 32"/);
-  assert.match(compact, /x="111" y="0"/);
+  assert.match(compact, /viewBox="0 0 340 32"/);
+  assert.match(compact, /x="119" y="0"/);
   assert.doesNotMatch(compact, /@keyframes/);
   assert.equal(api.mock.callCount(), 1);
 
@@ -89,12 +108,15 @@ test("only current music animates, across themes and a cache refresh", async (co
   const previous = await (await request()).text();
   assert.equal(api.mock.callCount(), 2);
   assert.match(previous, /Last played/);
-  assert.match(previous, /x="140" y="40"[^>]*>15 min ago<\/text>/);
+  assert.match(previous, /x="42" y="21"[^>]*>Last played/);
+  assert.match(previous, /x="182" y="0"/);
+  assert.match(previous, /x="554" y="21" text-anchor="end"[^>]*>15 min ago<\/text>/);
+  assert.doesNotMatch(previous, /Last\.fm/);
   const compactPrevious = await (await request("/light.svg?compact=1")).text();
-  assert.match(compactPrevious, /viewBox="0 0 390 48"/);
-  assert.match(compactPrevious, /x="111" y="40"[^>]*>15 min ago<\/text>/);
-  assert.match(compactPrevious, /y="21"[^>]*>Last.fm<\/text>/);
-  assert.match(compactPrevious, /Last played/);
+  assert.match(compactPrevious, /viewBox="0 0 340 32"/);
+  assert.match(compactPrevious, /x="30" y="21"[^>]*>Last played/);
+  assert.match(compactPrevious, /x="334" y="21" text-anchor="end"[^>]*>15 min ago<\/text>/);
+  assert.doesNotMatch(compactPrevious, /Last\.fm/);
   assert.doesNotMatch(previous, /@keyframes|Listening to/);
 
   context.mock.timers.tick(31000);
@@ -103,7 +125,7 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.match(long, /雪…/);
   assert.match(long, /viewBox="0 0 560 32"/);
   const compactLong = await (await request("/dark.svg?compact=1")).text();
-  assert.match(compactLong, /textLength="220"[^>]*>[^<]*雪…/);
+  assert.match(compactLong, /textLength="146"[^>]*>[^<]*雪…/);
   context.mock.timers.tick(31000);
   api.mock.mockImplementation(() => recent({ artist: { "#text": "A" }, name: "雪".repeat(24) }));
   const wide = await (await request()).text();
