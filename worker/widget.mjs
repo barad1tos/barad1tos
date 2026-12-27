@@ -91,9 +91,10 @@ function wrapTitle(glyphs, limit) {
 function titleLayout(title, compact, hasTime) {
   const clean = title.replace(/[\p{Cc}\p{Cs}\u{FFFE}\u{FFFF}]/gu, " ");
   const glyphs = Array.from(graphemes.segment(clean), ({ segment }) => ({
-    text: segment, units: glyphUnits(segment),
+    text: segment,
+    units: glyphUnits(segment),
   }));
-  const size = row => row.reduce((total, glyph) => total + glyph.units, 0);
+  const size = (row) => row.reduce((total, glyph) => total + glyph.units, 0);
   const units = size(glyphs);
   const font = compact ? 13 : 15;
   const average = font * 0.55;
@@ -107,13 +108,15 @@ function titleLayout(title, compact, hasTime) {
   const height = 32 + (wrap ? 18 * rows.length : 0);
   const position = wrap ? 'x="30" dy="18"' : compact ? 'dx="46"' : 'x="182"';
   const maxWidth = compact ? (wrap ? rowWidth : inlineWidth) : width - reserved;
-  const track = rows.map(row => {
-    const rowUnits = size(row);
-    const fit = rowUnits * font > maxWidth ? textLength(Math.min(maxWidth, Math.round(rowUnits * average))) : "";
-    const text = row.map(glyph => glyph.text).join("");
-    const escaped = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    return `<tspan ${position}${fit}>${escaped}</tspan>`;
-  }).join("");
+  const track = rows
+    .map((row) => {
+      const rowUnits = size(row);
+      const fit = rowUnits * font > maxWidth ? textLength(Math.min(maxWidth, Math.round(rowUnits * average))) : "";
+      const text = row.map((glyph) => glyph.text).join("");
+      const escaped = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      return `<tspan ${position}${fit}>${escaped}</tspan>`;
+    })
+    .join("");
   return { width, height, font, track };
 }
 
@@ -126,23 +129,31 @@ function widget({ label, title, age }, { theme, animate, compact }) {
   const dark = theme === "/dark.svg";
   const ink = dark ? "#e6edf3" : "#273445";
   const accent = dark ? "#ffbd54" : "#a65b00";
-  const autoTheme = theme === "/track.svg" ? `<style>
+  const autoTheme =
+    theme === "/track.svg"
+      ? `<style>
     @media (prefers-color-scheme: dark) {
       text { fill: #e6edf3 }
       rect { fill: #ffbd54 }
     }
-  </style>` : "";
-  const motion = animate ? `<style>
+  </style>`
+      : "";
+  const motion = animate
+    ? `<style>
     @keyframes pulse { from { transform: scaleY(.24) } to { transform: scaleY(1) } }
     @media (prefers-reduced-motion: no-preference) {
       rect { transform-origin: 0 24px; animation: pulse .53s ease-in-out infinite alternate }
       rect:nth-child(2n) { animation-duration: .34s; animation-delay: -.4s }
       rect:nth-child(3n) { animation-duration: .61s; animation-delay: -.2s }
     }
-  </style>` : "";
-  const bars = [8, 14, 19, 12, 16].map((barHeight, index) =>
-    `<rect x="${index * 4 + 3}" y="${24 - barHeight}" width="2.5" height="${barHeight}" rx="1"/>`
-  ).join("");
+  </style>`
+    : "";
+  const bars = [8, 14, 19, 12, 16]
+    .map(
+      (barHeight, index) =>
+        `<rect x="${index * 4 + 3}" y="${24 - barHeight}" width="2.5" height="${barHeight}" rx="1"/>`,
+    )
+    .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     ${autoTheme}
     ${motion}
@@ -160,9 +171,7 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
-    const { track, status } = env.LASTFM_API_KEY
-      ? await recentTrack(env.LASTFM_API_KEY)
-      : { status: "unavailable" };
+    const { track, status } = env.LASTFM_API_KEY ? await recentTrack(env.LASTFM_API_KEY) : { status: "unavailable" };
     const state = playback(track, Date.now());
     const display = {
       theme: pathname,
