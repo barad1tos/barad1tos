@@ -15,7 +15,7 @@
   </g>
   <g transform="translate(2 32)">
     <path d="M1 6 10 1 19 6 10 11ZM1 10 10 15 19 10M1 14 10 19 19 14"/>
-    <text class="label" x="40" y="15">Infrastructure</text>
+    <text class="label" x="40" y="15" textLength="94" lengthAdjust="spacingAndGlyphs">Infrastructure</text>
     <text x="180" y="15">Terraform · Kubernetes · GitHub Actions · GitLab CI</text>
   </g>
   <g transform="translate(2 60)">

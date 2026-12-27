@@ -56,25 +56,29 @@ export function playback(track, now) {
   };
 }
 
-function titleText(title, compact) {
+function titleText(title, { limit, fitAfter, pixels }) {
   let width = 0;
   let short = "";
   for (const character of title.replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, " ")) {
-    width += /[\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
-    if (width > (compact ? 21 : 39)) {
+    width += /[MWmw@%ЖШЩЮФЫжшщюфы\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
+    if (width > limit) {
       short += "…";
       break;
     }
     short += character;
   }
-  const fit = width > (compact ? 17 : 30) ? ` textLength="${compact ? 146 : 274}" lengthAdjust="spacingAndGlyphs"` : "";
+  const fit = width > fitAfter ? ` textLength="${pixels}" lengthAdjust="spacingAndGlyphs"` : "";
   const escaped = short.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return `<text y="21"${fit}>${escaped}</text>`;
+  return `<tspan dx="46"${fit}>${escaped}</tspan>`;
 }
 
 function widget({ label, title, age }, { theme, animate, compact }) {
   const width = compact ? 340 : 560;
-  const titleX = compact ? 119 : 182;
+  const titleSpace = compact
+    ? { limit: 21, fitAfter: 17, pixels: 146 }
+    : { limit: 39, fitAfter: 30, pixels: 274 };
+  const track = titleText(title, compact && age ? { limit: 16, fitAfter: 11, pixels: 84 } : titleSpace);
+  const timestamp = age ? `<tspan dx="46" opacity=".8" font-size="${compact ? 11 : 13}">${age}</tspan>` : "";
   const dark = theme === "/dark.svg";
   const ink = dark ? "#e6edf3" : "#273445";
   const accent = dark ? "#ffbd54" : "#a65b00";
@@ -100,11 +104,7 @@ function widget({ label, title, age }, { theme, animate, compact }) {
     ${motion}
     <g fill="${accent}">${bars}</g>
     <g font-family="Arial, sans-serif" font-size="${compact ? 13 : 15}" fill="${ink}">
-      <text x="${compact ? 30 : 42}" y="21" font-weight="bold">${label}</text>
-      <svg x="${titleX}" y="0" width="${compact ? 150 : 280}" height="32" overflow="hidden">
-        ${titleText(title, compact)}
-      </svg>
-      ${age ? `<text x="${width - 6}" y="21" text-anchor="end" opacity=".8" font-size="${compact ? 11 : 13}">${age}</text>` : ""}
+      <text x="${compact ? 30 : 42}" y="21"><tspan font-weight="bold">${label}</tspan>${track}${timestamp}</text>
     </g>
   </svg>`;
 }

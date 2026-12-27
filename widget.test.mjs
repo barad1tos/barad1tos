@@ -99,7 +99,8 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.doesNotMatch(reduced, /@keyframes/);
   const compact = await (await request("/dark.svg?compact=1&motion=off")).text();
   assert.match(compact, /viewBox="0 0 340 32"/);
-  assert.match(compact, /x="119" y="0"/);
+  assert.match(compact, /<tspan dx="46"/);
+  assert.equal(compact.match(/dx="46"/g).length, 1);
   assert.doesNotMatch(compact, /@keyframes/);
   assert.equal(api.mock.callCount(), 1);
 
@@ -108,14 +109,13 @@ test("only current music animates, across themes and a cache refresh", async (co
   const previous = await (await request()).text();
   assert.equal(api.mock.callCount(), 2);
   assert.match(previous, /Last played/);
-  assert.match(previous, /x="42" y="21"[^>]*>Last played/);
-  assert.match(previous, /x="182" y="0"/);
-  assert.match(previous, /x="554" y="21" text-anchor="end"[^>]*>15 min ago<\/text>/);
+  assert.match(previous, /x="42" y="21"><tspan font-weight="bold">Last played/);
+  assert.match(previous, /Last played<\/tspan><tspan dx="46"[^>]*>A &amp; B — &lt;title&gt; — Song<\/tspan><tspan dx="46"[^>]*>15 min ago<\/tspan>/);
   assert.doesNotMatch(previous, /Last\.fm/);
   const compactPrevious = await (await request("/light.svg?compact=1")).text();
   assert.match(compactPrevious, /viewBox="0 0 340 32"/);
-  assert.match(compactPrevious, /x="30" y="21"[^>]*>Last played/);
-  assert.match(compactPrevious, /x="334" y="21" text-anchor="end"[^>]*>15 min ago<\/text>/);
+  assert.match(compactPrevious, /x="30" y="21"><tspan font-weight="bold">Last played/);
+  assert.match(compactPrevious, /Last played<\/tspan><tspan dx="46"[^>]*>[^<]+<\/tspan><tspan dx="46"[^>]*>15 min ago<\/tspan>/);
   assert.doesNotMatch(compactPrevious, /Last\.fm/);
   assert.doesNotMatch(previous, /@keyframes|Listening to/);
 
@@ -131,4 +131,17 @@ test("only current music animates, across themes and a cache refresh", async (co
   const wide = await (await request()).text();
   assert.match(wide, /textLength="274"[^>]*>A — 雪+…/);
   assert.doesNotMatch(long, /\u0000|雪{60}/);
+});
+
+test("wide titles leave room for the timestamp at both sizes", async (context) => {
+  const { request } = await setup(context, () => recent({
+    artist: { "#text": "W".repeat(12) },
+    name: "W".repeat(13),
+    date: { uts: String(start / 1000 - 3540) },
+  }));
+  for (const [path, width] of [["/track.svg", 274], ["/track.svg?compact=1", 84]]) {
+    const svg = await (await request(path)).text();
+    assert.ok(svg.includes(`textLength="${width}"`));
+    assert.match(svg, /<tspan dx="46"[^>]*>59 min ago<\/tspan>/);
+  }
 });
