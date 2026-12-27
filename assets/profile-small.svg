@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="84" viewBox="0 0 360 84">
+  <rect width="360" height="84" rx="6" fill="#1c2a3a"/>
+  <text x="12" y="35" font-family="Arial, sans-serif" font-size="24" font-weight="900" fill="#f3f1ea">Roman Borodavkin</text>
+  <text x="13" y="60" font-family="Menlo, monospace" font-size="14" fill="#ffbd54">DevOps Engineer · Toolmaker</text>
+  <g stroke="#ffbd54" stroke-linejoin="round" fill="none">
+    <path d="M278 52V24L306 13 334 24V52L306 63ZM278 24 306 35 334 24M278 38 306 49 334 38M306 35V63M278 46 251 57M334 46 360 57"/>
+    <path stroke="#62d9e6" stroke-width="2" d="M284 34h2m5 3h2M284 48h2m5 3h2"/>
+  </g>
+</svg>

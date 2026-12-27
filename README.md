@@ -1,21 +1,12 @@
-## Hi there!
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/profile-small.svg">
+  <img width="100%" src="assets/profile.svg" alt="Roman Borodavkin — DevOps Engineer · Toolmaker">
+</picture>
 
-Some random DevOps with a passion for both the hardware and software parts of his life.
+I build infrastructure, developer tools and interfaces that get out of your way.<br>
+*The best interaction is the one you never have to make.*
 
-I love creating comfortable, functional things by eliminating unnecessary movement. 
-The best action is an absence of action, as long as functionality isn't affected.
-
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![Go](https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
-![Bash](https://img.shields.io/badge/Bash-4EAA25?style=for-the-badge&logo=gnubash&logoColor=white)
-![Terraform](https://img.shields.io/badge/Terraform-844FBA?style=for-the-badge&logo=terraform&logoColor=white)
-![IntelliJ IDEA Ultimate](https://img.shields.io/badge/IntelliJ_IDEA_Ultimate-000000?style=for-the-badge&logo=intellijidea&logoColor=white)
-![Ghostty](https://img.shields.io/badge/Ghostty-3551F3?style=for-the-badge&logo=ghostty&logoColor=white)
-![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white)
-![Ruff](https://img.shields.io/badge/Ruff-D7FF64?style=for-the-badge&logo=ruff&logoColor=black)
-![Obsidian](https://img.shields.io/badge/Obsidian-7C3AED?style=for-the-badge&logo=obsidian&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
-![GitLab CI](https://img.shields.io/badge/GitLab_CI-FC6D26?style=for-the-badge&logo=gitlab&logoColor=white)
-![Jenkins](https://img.shields.io/badge/Jenkins-D24939?style=for-the-badge&logo=jenkins&logoColor=white)
-![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/stack-small.svg">
+  <img src="assets/stack.svg" alt="Languages: Go, Kotlin, Python, Swift, Bash. Infrastructure: Terraform, Kubernetes, GitHub Actions, GitLab CI. Environment: macOS, IntelliJ IDEA, Ghostty, Obsidian.">
+</picture>

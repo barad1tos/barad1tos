@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="602" height="84" viewBox="0 0 602 84">
+  <style>
+    text { fill: #273445; font: 15px Arial, sans-serif }
+    .label { font-weight: bold }
+    path { fill: none; stroke: #a65b00; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3 }
+      path { stroke: #ffbd54 }
+    }
+  </style>
+  <g transform="translate(2 4)">
+    <path d="M7 4 1 10 7 16M13 4 19 10 13 16"/>
+    <text class="label" x="40" y="15">Languages</text>
+    <text x="180" y="15">Go · Kotlin · Python · Swift · Bash</text>
+  </g>
+  <g transform="translate(2 32)">
+    <path d="M1 6 10 1 19 6 10 11ZM1 10 10 15 19 10M1 14 10 19 19 14"/>
+    <text class="label" x="40" y="15">Infrastructure</text>
+    <text x="180" y="15">Terraform · Kubernetes · GitHub Actions · GitLab CI</text>
+  </g>
+  <g transform="translate(2 60)">
+    <path d="M3 15V3H17V15M1 16H19"/>
+    <text class="label" x="40" y="15">Environment</text>
+    <text x="180" y="15">macOS · IntelliJ IDEA · Ghostty · Obsidian</text>
+  </g>
+</svg>
