@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { playback } from "./widget.mjs";
+import profileWorker, { playback } from "./widget.mjs";
 
 const base = "https://profile-lastfm.barad1tos.workers.dev";
 const environment = { LASTFM_API_KEY: "test-only" };
@@ -29,7 +29,7 @@ function recent(item) {
 }
 
 test("GitHub can select the layout and motion independently of the theme", async (context) => {
-  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const sources = readme.split("\n").filter(line => line.includes(base));
   // GitHub replaces color-scheme media queries, including their width and motion conditions.
   assert.equal(sources.length, 4);
@@ -45,6 +45,22 @@ test("GitHub can select the layout and motion independently of the theme", async
     assert.equal(svg.includes('width="340"'), source.includes("max-width: 640px"));
     assert.doesNotMatch(svg, /Last\.fm|ago|just now/);
   }
+});
+
+test("HEAD returns the SVG headers without a body or a Last.fm key", async () => {
+  const response = await profileWorker.fetch(new Request(base + "/track.svg", { method: "HEAD" }), {});
+  assert.equal(response.status, 200);
+  assert.equal(response.body, null);
+  assert.equal(response.headers.get("Content-Type"), "image/svg+xml; charset=utf-8");
+  assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(response.headers.get("X-Playback-Status"), "unavailable");
+});
+
+test("titles replace XML-invalid characters while keeping valid supplementary text", async (context) => {
+  const invalid = "\0\u{D800}\u{FFFE}\u{FFFF}";
+  const { request } = await setup(context, () => recent({ artist: { "#text": "A" }, name: "B" + invalid + "🎵&C" }));
+  const svg = await (await request("/track.svg")).text();
+  assert.match(svg, /A — B {4}🎵&amp;C/);
 });
 
 test("rejects unrelated requests without calling Last.fm", async (context) => {

@@ -11,7 +11,7 @@ async function recentTrack(apiKey) {
     limit: "1",
     format: "json",
     api_key: apiKey,
-  });
+  }).toString();
   try {
     const response = await fetch(endpoint, {
       signal: AbortSignal.timeout(4000),
@@ -67,8 +67,10 @@ function titleText(title, compact, hasTime) {
   const maxWidth = compact ? (hasTime ? 84 : 146) : (hasTime ? 256 : 274);
   let units = 0;
   let short = "";
-  for (const character of title.replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, " ")) {
-    units += /[MWmw@%ЖШЩЮФЫжшщюфы\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
+  const sanitized = title.replace(/[\p{Cc}\p{Cs}\u{FFFE}\u{FFFF}]/gu, " ");
+  for (const character of sanitized) {
+    const wide = character.codePointAt(0) >= 0x2e80 || /[MWmw@%ЖШЩЮФЫжшщюфы]/u.test(character);
+    units += wide ? 2 : 1;
     if (units > limit) {
       short += "…";
       break;

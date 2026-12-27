@@ -34,7 +34,7 @@ run "profile" {
       cloudflare_worker_version.this.main_module == "widget.js" &&
       one(cloudflare_worker_version.this.modules).name == cloudflare_worker_version.this.main_module &&
       one(cloudflare_worker_version.this.modules).content_type == "application/javascript+module" &&
-      sha256(base64decode(one(cloudflare_worker_version.this.modules).content_base64)) == trimspace(file(".build/widget.js.sha256")) &&
+      sha256(base64decode(one(cloudflare_worker_version.this.modules).content_base64)) == trimspace(file("${var.build_dir}/widget.js.sha256")) &&
       cloudflare_worker_version.this.compatibility_date == "2026-12-22"
     )
     error_message = "Use the profile bundle and its configured Workers runtime."
