@@ -5,6 +5,21 @@ Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap
 
 Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version and the deployment serving 100% of traffic. Wrangler builds the JavaScript locally. The profile README and SVGs stay in Git.
 
+## Local checks
+
+Run `prek run --all-files` at the repository root. The shared Git hook runs
+`prek run --hook-stage pre-commit` on staged changes. Keep the existing hooks path.
+The first run installs pinned hooks in the prek cache. Use Go, Python 3.12,
+ShellCheck, Terraform 1.13.x and TFLint on the development machine.
+
+Both Terraform roots use their own `.terraform/prek` directory for validation with
+the backend disabled and read-only dependency locks. Bootstrap tests use mock
+providers. Worker tests run in CI with the built bundle. Local checks need no
+production credentials. ShellCheck also checks workflow scripts through actionlint. Checkov
+scans Terraform and GitHub Actions. The [local policy](../.checkov/preserve-resources.yaml)
+requires deletion protection for persistent resources. Worker versions and
+deployments are replaced during releases.
+
 ## Build and test
 
 Use Terraform 1.13.x, Node.js and TFLint. Run from the repository root. Keep `worker/wrangler.jsonc` valid JSON because Terraform reads the same settings. Rebuild after editing the Worker. Terraform checks the entry point against the source map and the bundle against its build checksum.
