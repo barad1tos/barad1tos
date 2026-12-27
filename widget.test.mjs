@@ -88,14 +88,14 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.match(response.headers.get("Content-Type"), /image\/svg\+xml/);
   assert.match(response.headers.get("Cache-Control"), /no-cache/);
   const svg = await response.text();
-  assert.match(svg, /Listening to/);
-  assert.match(svg, /A &amp; B — &lt;title&gt; — Song/);
+  assert.match(svg, /Listening to<\/tspan><tspan x="182"/);
+  assert.match(svg, /<tspan x="182">A &amp; B — &lt;title&gt; — Song/);
   assert.match(svg, /@keyframes/);
   assert.match(svg, /prefers-reduced-motion/);
   assert.doesNotMatch(svg, /test-only|<title> — Song/);
   assert.notEqual(await (await request("/light.svg")).text(), svg);
   const reduced = await (await request("/dark.svg?motion=off")).text();
-  assert.match(reduced, /Listening to/);
+  assert.match(reduced, /Listening to<\/tspan><tspan x="182"/);
   assert.doesNotMatch(reduced, /@keyframes/);
   const compact = await (await request("/dark.svg?compact=1&motion=off")).text();
   assert.match(compact, /viewBox="0 0 340 32"/);
@@ -110,11 +110,11 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.equal(api.mock.callCount(), 2);
   assert.match(previous, /Last played/);
   assert.match(previous, /x="42" y="21"><tspan font-weight="bold">Last played/);
-  assert.match(previous, /Last played<\/tspan><tspan dx="46"[^>]*>A &amp; B — &lt;title&gt; — Song<\/tspan><tspan dx="46"[^>]*>15 min ago<\/tspan>/);
+  assert.match(previous, /Last played<\/tspan><tspan x="182"[^>]*>A &amp; B — &lt;title&gt; — Song<\/tspan><tspan dx="46"[^>]*>15 min ago<\/tspan>/);
   assert.doesNotMatch(previous, /Last\.fm/);
   const compactPrevious = await (await request("/light.svg?compact=1")).text();
   assert.match(compactPrevious, /viewBox="0 0 340 32"/);
-  assert.match(compactPrevious, /x="30" y="21"><tspan font-weight="bold">Last played/);
+  assert.match(compactPrevious, /x="30" y="21"><tspan font-weight="bold" textLength="71\.53"[^>]*>Last played/);
   assert.match(compactPrevious, /Last played<\/tspan><tspan dx="46"[^>]*>[^<]+<\/tspan><tspan dx="46"[^>]*>15 min ago<\/tspan>/);
   assert.doesNotMatch(compactPrevious, /Last\.fm/);
   assert.doesNotMatch(previous, /@keyframes|Listening to/);
@@ -133,15 +133,28 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.doesNotMatch(long, /\u0000|雪{60}/);
 });
 
-test("wide titles leave room for the timestamp at both sizes", async (context) => {
+test("short tracks line up with the desktop stack and leave a 46 px gap before the time", async (context) => {
   const { request } = await setup(context, () => recent({
-    artist: { "#text": "W".repeat(12) },
-    name: "W".repeat(13),
-    date: { uts: String(start / 1000 - 3540) },
+    artist: { "#text": "ТНМК" }, name: "Гріх", date: { uts: String(start / 1000 - 1620) },
   }));
-  for (const [path, width] of [["/track.svg", 274], ["/track.svg?compact=1", 84]]) {
+  const svg = await (await request("/track.svg")).text();
+  assert.match(svg, /<tspan x="182">ТНМК — Гріх<\/tspan><tspan dx="46"[^>]*>27 min ago<\/tspan>/);
+});
+
+test("wide titles leave room for the timestamp at both sizes", async (context) => {
+  let item;
+  const { request } = await setup(context, () => recent(item));
+  for (const [artist, name, path, maxWidth] of [
+    ["W".repeat(12), "W".repeat(13), "/track.svg", 256],
+    ["W".repeat(12), "W".repeat(13), "/track.svg?compact=1", 84],
+    ["N".repeat(13), "N".repeat(14), "/track.svg", 256],
+    ["HHHH", "OOOO", "/track.svg?compact=1", 84],
+  ]) {
+    item = { artist: { "#text": artist }, name, date: { uts: String(Date.now() / 1000 - 3540) } };
     const svg = await (await request(path)).text();
-    assert.ok(svg.includes(`textLength="${width}"`));
-    assert.match(svg, /<tspan dx="46"[^>]*>59 min ago<\/tspan>/);
+    const width = svg.match(/<tspan (?:x="182"|dx="46") textLength="(\d+)"/);
+    assert.ok(width && Number(width[1]) <= maxWidth, `${artist} on ${path}`);
+    assert.match(svg, /<tspan dx="46"[^>]*textLength="[\d.]+"[^>]*>59 min ago<\/tspan>/);
+    context.mock.timers.tick(31000);
   }
 });

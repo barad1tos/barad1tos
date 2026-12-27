@@ -56,29 +56,41 @@ export function playback(track, now) {
   };
 }
 
-function titleText(title, { limit, fitAfter, pixels }) {
-  let width = 0;
+function textLength(pixels) {
+  return ` textLength="${pixels}" lengthAdjust="spacingAndGlyphs"`;
+}
+
+function titleText(title, compact, hasTime) {
+  const position = compact ? 'dx="46"' : 'x="182"';
+  const limit = compact ? (hasTime ? 16 : 21) : 39;
+  // Leave room for the 46 px gap and the widest elapsed time, including fallback fonts.
+  const maxWidth = compact ? (hasTime ? 84 : 146) : (hasTime ? 256 : 274);
+  let units = 0;
   let short = "";
   for (const character of title.replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, " ")) {
-    width += /[MWmw@%ЖШЩЮФЫжшщюфы\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
-    if (width > limit) {
+    units += /[MWmw@%ЖШЩЮФЫжшщюфы\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
+    if (units > limit) {
       short += "…";
       break;
     }
     short += character;
   }
-  const fit = width > fitAfter ? ` textLength="${pixels}" lengthAdjust="spacingAndGlyphs"` : "";
+  // Budget a full em per unit before a timestamp. Only constrain titles that may overflow.
+  const emWidth = units * (compact ? 13 : 15);
+  const needsFit = hasTime ? emWidth > maxWidth : units > (compact ? 17 : 30);
+  const width = hasTime ? Math.min(maxWidth, Math.round(emWidth * 0.55)) : maxWidth;
+  const fit = needsFit ? textLength(width) : "";
   const escaped = short.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return `<tspan dx="46"${fit}>${escaped}</tspan>`;
+  return `<tspan ${position}${fit}>${escaped}</tspan>`;
 }
 
 function widget({ label, title, age }, { theme, animate, compact }) {
   const width = compact ? 340 : 560;
-  const titleSpace = compact
-    ? { limit: 21, fitAfter: 17, pixels: 146 }
-    : { limit: 39, fitAfter: 30, pixels: 274 };
-  const track = titleText(title, compact && age ? { limit: 16, fitAfter: 11, pixels: 84 } : titleSpace);
-  const timestamp = age ? `<tspan dx="46" opacity=".8" font-size="${compact ? 11 : 13}">${age}</tspan>` : "";
+  const track = titleText(title, compact, Boolean(age));
+  // Reserve the Arial widths of “Last played” and “59 min ago” even with wider fallback fonts.
+  const labelFit = compact && age ? textLength(71.53) : "";
+  const timeFit = age.length >= 10 ? textLength(compact ? 54.44 : 64.33) : "";
+  const timestamp = age ? `<tspan dx="46" opacity=".8" font-size="${compact ? 11 : 13}"${timeFit}>${age}</tspan>` : "";
   const dark = theme === "/dark.svg";
   const ink = dark ? "#e6edf3" : "#273445";
   const accent = dark ? "#ffbd54" : "#a65b00";
@@ -104,7 +116,7 @@ function widget({ label, title, age }, { theme, animate, compact }) {
     ${motion}
     <g fill="${accent}">${bars}</g>
     <g font-family="Arial, sans-serif" font-size="${compact ? 13 : 15}" fill="${ink}">
-      <text x="${compact ? 30 : 42}" y="21"><tspan font-weight="bold">${label}</tspan>${track}${timestamp}</text>
+      <text x="${compact ? 30 : 42}" y="21"><tspan font-weight="bold"${labelFit}>${label}</tspan>${track}${timestamp}</text>
     </g>
   </svg>`;
 }
