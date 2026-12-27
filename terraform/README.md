@@ -10,18 +10,21 @@ Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version 
 Run `prek run --all-files` at the repository root. The shared Git hook runs
 `prek run --hook-stage pre-commit` on staged changes. Keep the existing hooks path.
 The first run installs pinned hooks in the prek cache. Use Go, Python 3.12,
-ShellCheck, Terraform 1.13.x, TFLint and Node.js 24 or newer on the development machine.
+ShellCheck, Terraform 1.13.x and TFLint on the development machine.
+For local coverage checks, use Node.js 24.x from 24.23.0 or Node.js 26.7.0 or later.
 
 Gitleaks scans the staged diff and redacts matching values. Run `prek run gitleaks`
 after staging changes to repeat the check. This hook only checks the index, even
 during a full prek run.
 
 Biome checks formatting, imports and lint rules on staged JavaScript and JSON files.
-Run `prek run biome-ci --all-files` to check them all. The `node-test` hook runs both
-Node.js suites when the JavaScript, profile README, Wrangler configuration or hooks
-change. Use `node --test` to run them directly.
+Run `prek run biome-ci --all-files` to check them all.
 
-Run `node --test --experimental-test-coverage` for a local coverage report.
+The `node-test` hook runs both Node.js suites on every commit, including commits
+that only delete tests. It requires 100% coverage of lines, branches and functions.
+Source files that the tests never load count as uncovered.
+
+Run `prek run node-test --all-files --verbose` to see the coverage report.
 The widget tests share one module and advance the mock clock between cases.
 Importing a fresh URL per test splits coverage across copies of the same file.
 

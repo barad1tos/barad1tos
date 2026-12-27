@@ -76,10 +76,17 @@ repos:
         pass_filenames: false
 
       - id: node-test
-        name: Worker and release tests
+        name: Worker and release tests with 100% coverage
         language: system
         entry: node --test
-        files: '(\.[cm]?js$|^README\.md$|^worker/wrangler\.jsonc$|^\.pre-commit-config\.yaml$)'
+        args:
+          - --experimental-test-coverage
+          - --test-coverage-include-all
+          - --test-coverage-lines=100
+          - --test-coverage-branches=100
+          - --test-coverage-functions=100
+        # A commit that only deletes a test has no paths for prek to match.
+        always_run: true
         pass_filenames: false
 
       - id: wrangler-dry-run
