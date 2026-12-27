@@ -67,6 +67,14 @@ repos:
         files: ^(terraform/.*\.(tf(vars)?(\.json)?|hcl)|\.checkov/.*\.ya?ml|\.github/workflows/.*\.ya?ml|\.pre-commit-config\.yaml)$
         pass_filenames: false
 
+      - id: check-js
+        name: Check JavaScript types for Workers and Node.js
+        language: node
+        additional_dependencies: [typescript@5.9.3, "@types/node@24.19.5", wrangler@4.177.0]
+        entry: bash scripts/check-js.sh
+        files: '(^worker/.*\.mjs$|^terraform/worker/.*\.mjs$|^worker/wrangler\.jsonc$|^scripts/check-js\.sh$|^\.pre-commit-config\.yaml$)'
+        pass_filenames: false
+
       - id: node-test
         name: Worker and release tests
         language: system

@@ -1,7 +1,14 @@
+/**
+ * @typedef {{ artist?: { "#text"?: unknown }, name?: unknown, date?: { uts?: unknown }, "@attr"?: { nowplaying?: unknown } }} Track
+ * @typedef {{ text: string, units: number }} Glyph
+ */
+
 // Share only resolved public metadata. Pending requests belong to their own Worker context.
+/** @type {{ track?: Track, status: string }} */
 let cachedResult;
 let refreshAt = 0;
 
+/** @param {string} apiKey */
 async function recentTrack(apiKey) {
   if (Date.now() < refreshAt) return cachedResult;
   const endpoint = new URL("https://ws.audioscrobbler.com/2.0/");
@@ -18,6 +25,7 @@ async function recentTrack(apiKey) {
       redirect: "error",
       headers: { "User-Agent": "GitHubProfile/1.0 (+https://github.com/barad1tos)" },
     });
+    /** @type {{ recenttracks?: { track?: Track[] } } | null} */
     const data = response.ok ? await response.json() : null;
     const track = data?.recenttracks?.track?.[0];
     const status = response.ok ? (track ? "ok" : "empty") : "http-" + response.status;
@@ -30,6 +38,10 @@ async function recentTrack(apiKey) {
   return cachedResult;
 }
 
+/**
+ * @param {unknown} timestamp
+ * @param {number} now
+ */
 function elapsed(timestamp, now) {
   const seconds = Number(timestamp);
   if (!Number.isSafeInteger(seconds) || seconds <= 0) return "";
@@ -40,10 +52,14 @@ function elapsed(timestamp, now) {
   return Math.floor(minutes / 1440) + " d ago";
 }
 
+/**
+ * @param {Track | undefined} track
+ * @param {number} now
+ */
 export function playback(track, now) {
   const artist = track?.artist?.["#text"];
   const song = track?.name;
-  if (typeof artist !== "string" || !artist.trim() || typeof song !== "string" || !song.trim()) {
+  if (!track || typeof artist !== "string" || !artist.trim() || typeof song !== "string" || !song.trim()) {
     return { available: false, live: false, label: "Music", title: "View profile", age: "" };
   }
   const live = track["@attr"]?.nowplaying === "true";
@@ -56,16 +72,23 @@ export function playback(track, now) {
   };
 }
 
+/** @param {number} pixels */
 function textLength(pixels) {
   return ` textLength="${pixels}" lengthAdjust="spacingAndGlyphs"`;
 }
 
 const graphemes = new Intl.Segmenter("uk", { granularity: "grapheme" });
 
+/** @param {string} glyph */
 function glyphUnits(glyph) {
-  return glyph.codePointAt(0) >= 0x2e80 || /[MWmw@%ЖШЩЮФЫжшщюфы]/u.test(glyph) ? 2 : 1;
+  // A leading surrogate also exceeds the wide-character threshold.
+  return glyph.charCodeAt(0) >= 0x2e80 || /[MWmw@%ЖШЩЮФЫжшщюфы]/u.test(glyph) ? 2 : 1;
 }
 
+/**
+ * @param {Glyph[]} glyphs
+ * @param {number} limit
+ */
 function wrapTitle(glyphs, limit) {
   const rows = [];
   let start = 0;
@@ -88,12 +111,18 @@ function wrapTitle(glyphs, limit) {
   return rows;
 }
 
+/**
+ * @param {string} title
+ * @param {boolean} compact
+ * @param {boolean} hasTime
+ */
 function titleLayout(title, compact, hasTime) {
   const clean = title.replace(/[\p{Cc}\p{Cs}\u{FFFE}\u{FFFF}]/gu, " ");
   const glyphs = Array.from(graphemes.segment(clean), ({ segment }) => ({
     text: segment,
     units: glyphUnits(segment),
   }));
+  /** @param {Glyph[]} row */
   const size = (row) => row.reduce((total, glyph) => total + glyph.units, 0);
   const units = size(glyphs);
   const font = compact ? 13 : 15;
@@ -120,6 +149,10 @@ function titleLayout(title, compact, hasTime) {
   return { width, height, font, track };
 }
 
+/**
+ * @param {ReturnType<typeof playback>} state
+ * @param {{theme: string, animate: boolean, compact: boolean}} display
+ */
 function widget({ label, title, age }, { theme, animate, compact }) {
   const { width, height, font, track } = titleLayout(title, compact, Boolean(age));
   // Reserve the Arial widths of “Last played” and “59 min ago” even with wider fallback fonts.
@@ -165,6 +198,11 @@ function widget({ label, title, age }, { theme, animate, compact }) {
 }
 
 export default {
+  /**
+   * @param {Request} request
+   * @param {{LASTFM_API_KEY?: string}} env
+   * @returns {Promise<Response>}
+   */
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
     if (!["/track.svg", "/dark.svg", "/light.svg"].includes(pathname)) return new Response(null, { status: 404 });

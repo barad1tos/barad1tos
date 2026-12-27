@@ -57,7 +57,10 @@ test("read a plan larger than a single pipe buffer", () => {
 
 test("reject incomplete input without logging plan data", () => {
   checkPlan('{"sensitive":"private data"', 1);
+  checkPlan("null", 1);
+  checkPlan('"private data"', 1);
   checkPlan("{}", 1);
+  checkPlan('{"resource_changes":null}', 1);
 });
 
 const invalidChanges = {
