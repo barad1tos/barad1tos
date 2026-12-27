@@ -168,8 +168,18 @@ jobs:
               }
             '
           }
-          terraform init -json -lockfile=readonly -backend-config="bucket=$R2_BUCKET" \
-            -backend-config="endpoints={s3=\"https://$TF_VAR_account_id.r2.cloudflarestorage.com\"}" | terraform_log
+          # Terraform 1.13 prints a plain-text backend banner even with init -json.
+          # Keep init output private because backend diagnostics can include credentials.
+          if ! init_output=$(terraform init -no-color -lockfile=readonly -backend-config="bucket=$R2_BUCKET" \
+            -backend-config="endpoints={s3=\"https://$TF_VAR_account_id.r2.cloudflarestorage.com\"}" 2>&1); then
+            echo "::error::Terraform init failed. Check R2 access and the provider lock file locally."
+            exit 1
+          fi
+          if [[ "$init_output" == *"Warning:"* ]]; then
+            echo "::error::Terraform init reported a warning. Inspect initialization locally."
+            exit 1
+          fi
+          unset init_output
           result=0
           terraform plan -json -lock-timeout=2m -detailed-exitcode -out="$plan" | terraform_log || result=$?
           case "$result" in
