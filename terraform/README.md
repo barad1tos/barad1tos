@@ -89,6 +89,10 @@ above the threshold. The automatic Cloudflare alert stays outside Terraform.
 Supply its matching recipient through `TF_VAR_budget_email`. The address is stored in private
 bootstrap state and redacted in the CLI. Keep it out of Git.
 
+In `github.tf`, bootstrap tracks the existing `production` environment and its `main` branch
+policy. The plan checks the five secret names listed above. GitHub returns only names and
+timestamps. Manage secret values separately in GitHub Actions.
+
 Run these checks without credentials before importing.
 
 ```sh
@@ -105,6 +109,10 @@ immutable ID of `profile-lastfm` from the Worker state. Use a separate
 `CLOUDFLARE_API_TOKEN` with Workers R2 Storage Read, Account API Tokens Read and Notifications Read for the
 same account. The S3 access key ID identifies the existing account token. Import reads
 its policy without recovering its secret. Keep the S3 credentials in a credential store.
+
+For live bootstrap operations, provide `GITHUB_TOKEN` with read access to repository
+administration and environment secrets. Keep it in the process environment.
+Use the numeric ID of the existing `main` branch policy as `MAIN_POLICY_ID`.
 
 ```sh
 terraform -chdir=terraform/bootstrap init -backend-config=../state.tfbackend -lockfile=readonly
@@ -124,10 +132,12 @@ terraform -chdir=terraform/bootstrap import 'cloudflare_account_token.worker_sta
 terraform -chdir=terraform/bootstrap import cloudflare_account_token.deploy "$TF_VAR_account_id/$DEPLOY_TOKEN_ID"
 # Use the policy ID of the separate USD 5 alert.
 terraform -chdir=terraform/bootstrap import cloudflare_notification_policy.budget "$TF_VAR_account_id/$BUDGET_POLICY_ID"
+terraform -chdir=terraform/bootstrap import github_repository_environment.production barad1tos:production
+terraform -chdir=terraform/bootstrap import github_repository_environment_deployment_policy.main "barad1tos:production:$MAIN_POLICY_ID"
 terraform -chdir=terraform/bootstrap plan -detailed-exitcode
 ```
 
-Expect seven managed resources and exit code 0. Keep the read-only provider token and
+Expect nine managed resources and exit code 0. Keep the read-only provider token and
 `prevent_destroy` guards. Never apply a plan that creates or replaces tokens. Cloudflare
 returns a secret value on creation and the provider can persist it in state. Importing an
 existing token reads metadata only.

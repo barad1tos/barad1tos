@@ -1,5 +1,19 @@
 mock_provider "cloudflare" {}
 
+mock_provider "github" {
+  mock_data "github_actions_environment_secrets" {
+    defaults = {
+      secrets = [
+        { name = "CLOUDFLARE_ACCOUNT_ID" },
+        { name = "CLOUDFLARE_API_TOKEN" },
+        { name = "R2_BUCKET" },
+        { name = "R2_ACCESS_KEY_ID" },
+        { name = "R2_SECRET_ACCESS_KEY" }
+      ]
+    }
+  }
+}
+
 override_module {
   target = module.permissions
   outputs = {
@@ -182,4 +196,41 @@ run "reject_missing_recipient" {
     budget_email = " "
   }
   expect_failures = [var.budget_email]
+}
+
+run "production_deployment" {
+  command = plan
+
+  assert {
+    condition = (
+      github_repository_environment.production.repository == "barad1tos" &&
+      github_repository_environment.production.environment == "production" &&
+      one(github_repository_environment.production.deployment_branch_policy).custom_branch_policies &&
+      !one(github_repository_environment.production.deployment_branch_policy).protected_branches &&
+      github_repository_environment_deployment_policy.main.repository == "barad1tos" &&
+      github_repository_environment_deployment_policy.main.environment == "production" &&
+      github_repository_environment_deployment_policy.main.branch_pattern == "main" &&
+      github_repository_environment_deployment_policy.main.tag_pattern == null
+    )
+    error_message = "Restrict production deployments to the main branch."
+  }
+}
+
+run "reject_incomplete_credentials" {
+  command = plan
+
+  override_data {
+    target = data.github_actions_environment_secrets.production
+    values = {
+      secrets = [
+        { name = "CLOUDFLARE_ACCOUNT_ID" },
+        { name = "CLOUDFLARE_API_TOKEN" },
+        { name = "R2_BUCKET" },
+        { name = "R2_ACCESS_KEY_ID" },
+        { name = "OTHER" }
+      ]
+    }
+  }
+
+  expect_failures = [github_repository_environment.production]
 }
