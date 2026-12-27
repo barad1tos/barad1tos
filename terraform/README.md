@@ -1,7 +1,7 @@
 # Last.fm infrastructure
 
 The [Worker source directory](../worker/) contains the JavaScript, Node.js tests and Wrangler configuration.
-Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap](bootstrap/) for R2.
+Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap](bootstrap/) for the original R2 bucket and its token.
 
 Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version and the deployment serving 100% of traffic. Wrangler builds the JavaScript locally. The profile README and SVGs stay in Git.
 
@@ -10,7 +10,7 @@ Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version 
 Use Terraform 1.13.x, Node.js and TFLint. Run from the repository root. Keep `worker/wrangler.jsonc` valid JSON because Terraform reads the same settings. Rebuild after editing the Worker. Terraform checks the entry point against the source map and the bundle against its build checksum.
 
 ```sh
-node --test worker/widget.test.mjs &&
+node --test worker/widget.test.mjs terraform/worker/allow-release.test.mjs &&
 TF_VAR_build_dir=$(mktemp -d "${TMPDIR:-/tmp}/profile-lastfm-build.XXXXXX") &&
 export TF_VAR_build_dir &&
 (cd worker && npx --yes wrangler@4.177.0 deploy --dry-run --keep-vars --outdir "$TF_VAR_build_dir") &&
@@ -27,13 +27,34 @@ tflint --chdir=terraform/worker
 
 Use a fresh build directory outside the checkout so generated JavaScript stays separate from source. The tests use a mock Cloudflare provider and a separate Terraform data directory. Build before loading production credentials. Keep the same shell and build directory through the final plan, then remove the temporary directory.
 
+## GitHub Actions
+
+[Last.fm Worker](https://github.com/barad1tos/barad1tos/actions/workflows/deploy-worker.yml) checks pull requests to `main` that touch
+`worker/`, `terraform/worker/` or the workflow. Verification builds the bundle and runs tests without
+production credentials. Only a push associated with a merged PR on `main` can pass the tested bundle
+to the deployment job. The job rejects stale inputs and uses the `production` environment, restricted
+to the `main` branch.
+
+Configure these environment secrets separately from local credentials.
+
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` grant Workers Editor on `profile-lastfm` only.
+- `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` select the private Worker state bucket
+  and a dedicated Object Read & Write key for that bucket only.
+
+An empty plan skips the apply. The [release check](worker/allow-release.mjs) permits only replacing
+the version and deployment of the existing Worker, inheriting the Last.fm secret and moving all
+traffic to the new version. Review other changes manually. Terraform applies the saved plan on the
+same runner and checks for drift. The last step checks the public SVG even on a no-op run.
+Only the bundle, source map and checksum travel between jobs. Keep plans and state out of artifacts.
+Review changes to the workflow and Terraform carefully before merging, since they run with these credentials.
+
 ## Worker state and deployment
 
-Use an existing private R2 Standard bucket with a bucket-scoped Object Read & Write key. Manage the bucket separately in the bootstrap root. The S3 backend locks `profile-lastfm/terraform.tfstate` during writes.
+Use a dedicated private R2 Standard bucket and a local Object Read & Write key scoped to that bucket. The S3 backend locks `profile-lastfm/terraform.tfstate` during writes.
 
-Set `TF_VAR_account_id` to the Cloudflare account ID and `CLOUDFLARE_API_TOKEN` to a Workers Scripts token for that account. Use `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the R2 credentials. Keep credentials out of files, shell history and Git.
+Set `TF_VAR_account_id` to the Cloudflare account ID and `CLOUDFLARE_API_TOKEN` to a Workers Editor token scoped to the profile Worker. Use `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the R2 credentials. Keep credentials out of files, shell history and Git.
 
-Both roots read the same backend settings. On a new checkout, put only the existing bucket name and endpoint in the ignored `terraform/state.tfbackend` file.
+Put the Worker bucket name and endpoint in the ignored `terraform/worker.tfbackend`. After switching from the shared bucket, use `init -reconfigure` on existing checkouts. The old Worker state in the bootstrap bucket is a backup. Never apply from that copy or reuse plans made against it.
 
 ```hcl
 bucket    = "<existing-state-bucket>"
@@ -41,7 +62,7 @@ endpoints = { s3 = "https://<account-id>.r2.cloudflarestorage.com" }
 ```
 
 ```sh
-terraform -chdir=terraform/worker init -backend-config=../state.tfbackend -lockfile=readonly
+terraform -chdir=terraform/worker init -reconfigure -backend-config=../worker.tfbackend -lockfile=readonly
 terraform -chdir=terraform/worker state list
 terraform -chdir=terraform/worker plan -out=release.tfplan
 ```
@@ -58,8 +79,9 @@ The version inherits `LASTFM_API_KEY` from the latest uploaded version. Verify t
 ## R2 bootstrap
 
 The separate root in `bootstrap/` manages the existing Standard bucket and its account token.
-Both roots use the same ignored `state.tfbackend` file and S3 credentials. Their state objects
-and lock files are independent. The object token can access both paths in this bucket.
+Use the original ignored `terraform/state.tfbackend` and its own S3 credentials for bootstrap only.
+The separate Worker bucket and its two access keys were provisioned outside this root.
+GitHub Actions never initializes bootstrap.
 
 Run these checks without credentials before importing.
 
@@ -92,7 +114,7 @@ terraform -chdir=terraform/bootstrap plan -detailed-exitcode
 ```
 
 Expect two managed resources and exit code 0. Keep both `prevent_destroy` guards in
-place. Before rotating access, verify a second working credential for both states.
+place. Before rotating access, verify a second working credential for the affected bucket.
 Restore the Worker provider credentials before running a Worker plan.
 
 ## Worker recovery
