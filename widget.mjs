@@ -61,19 +61,21 @@ function titleText(title, compact) {
   let short = "";
   for (const character of title.replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, " ")) {
     width += /[\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
-    if (width > (compact ? 26 : 39)) {
+    if (width > (compact ? 32 : 39)) {
       short += "…";
       break;
     }
     short += character;
   }
-  const fit = width > (compact ? 20 : 30) ? ` textLength="${compact ? 171 : 274}" lengthAdjust="spacingAndGlyphs"` : "";
+  const fit = width > (compact ? 25 : 30) ? ` textLength="${compact ? 220 : 274}" lengthAdjust="spacingAndGlyphs"` : "";
   const escaped = short.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   return `<text y="21"${fit}>${escaped}</text>`;
 }
 
 function widget({ available, label, title, age }, { dark, animate, compact }) {
   const width = compact ? 390 : 560;
+  const height = age ? 48 : 32;
+  const titleX = compact ? 111 : 140;
   const ink = dark ? "#e6edf3" : "#273445";
   const accent = dark ? "#ffbd54" : "#a65b00";
   const motion = animate ? `<style>
@@ -87,15 +89,16 @@ function widget({ available, label, title, age }, { dark, animate, compact }) {
   const bars = [8, 14, 19, 12, 16].map((barHeight, index) =>
     `<rect x="${index * 4 + 3}" y="${24 - barHeight}" width="2.5" height="${barHeight}" rx="1"/>`
   ).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="32" viewBox="0 0 ${width} 32">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     ${motion}
     <g fill="${accent}">${bars}</g>
     <g font-family="Arial, sans-serif" font-size="${compact ? 13 : 15}" fill="${ink}">
       <text x="${compact ? 32 : 42}" y="21" font-weight="bold">${label}</text>
-      <svg x="${compact ? 111 : 140}" y="0" width="${compact ? 174 : 280}" height="32" overflow="hidden">
+      <svg x="${titleX}" y="0" width="${compact ? 224 : 280}" height="32" overflow="hidden">
         ${titleText(title, compact)}
       </svg>
-      <text x="${width - 6}" y="21" text-anchor="end" opacity=".8" font-size="${compact ? 11 : 13}">${age ? age + " · " : ""}${available ? "Last.fm" : ""}</text>
+      <text x="${width - 6}" y="21" text-anchor="end" opacity=".8" font-size="${compact ? 11 : 13}">${available ? "Last.fm" : ""}</text>
+      ${age ? `<text x="${titleX}" y="40" font-size="12" opacity=".76">${age}</text>` : ""}
     </g>
   </svg>`;
 }
