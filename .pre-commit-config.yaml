@@ -21,6 +21,13 @@ repos:
         # actionlint otherwise skips shell analysis when ShellCheck is missing.
         entry: bash -ec 'shellcheck --version && exec actionlint "$@"' --
 
+  - repo: https://github.com/biomejs/pre-commit
+    rev: 99de4085d81af3a663961cefebca004b631fcb10 # v2.6.12
+    hooks:
+      - id: biome-ci
+        entry: biome ci --error-on-warnings
+        files: '\.([cm]?js|jsx|jsonc?)$'
+
   - repo: local
     hooks:
       - id: shellcheck
@@ -43,4 +50,11 @@ repos:
         additional_dependencies: [checkov==3.4.18]
         entry: checkov -d . --framework terraform github_actions --external-checks-dir .checkov --compact
         files: ^(terraform/.*\.(tf(vars)?(\.json)?|hcl)|\.checkov/.*\.ya?ml|\.github/workflows/.*\.ya?ml|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+      - id: node-test
+        name: Worker and release tests
+        language: system
+        entry: node --test
+        files: '(\.[cm]?js$|^README\.md$|^worker/wrangler\.jsonc$|^\.pre-commit-config\.yaml$)'
         pass_filenames: false

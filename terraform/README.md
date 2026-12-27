@@ -10,7 +10,12 @@ Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version 
 Run `prek run --all-files` at the repository root. The shared Git hook runs
 `prek run --hook-stage pre-commit` on staged changes. Keep the existing hooks path.
 The first run installs pinned hooks in the prek cache. Use Go, Python 3.12,
-ShellCheck, Terraform 1.13.x and TFLint on the development machine.
+ShellCheck, Terraform 1.13.x, TFLint and Node.js 24 or newer on the development machine.
+
+Biome checks formatting, imports and lint rules on staged JavaScript and JSON files.
+Run `prek run biome-ci --all-files` to check them all. The `node-test` hook runs both
+Node.js suites when the JavaScript, profile README, Wrangler configuration or hooks
+change. Use `node --test` to run them directly.
 
 Both Terraform roots use their own `.terraform/prek` directory for validation with
 the backend disabled and read-only dependency locks. Bootstrap tests use mock
