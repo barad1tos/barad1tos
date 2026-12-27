@@ -14,6 +14,16 @@ repos:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
 
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: 52c56ec8f239981bed34adb0ef9bfc07d80639df # v1.110.0
+    hooks:
+      - id: terraform_providers_lock
+        name: Check provider locks for macOS ARM64 and Linux AMD64
+        args:
+          - --hook-config=--mode=check-lockfile-is-cross-platform
+          - --args=-platform=darwin_arm64
+          - --args=-platform=linux_amd64
+
   - repo: https://github.com/rhysd/actionlint
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
     hooks:
