@@ -44,7 +44,7 @@ export function playback(track, now) {
   const artist = track?.artist?.["#text"];
   const song = track?.name;
   if (typeof artist !== "string" || !artist.trim() || typeof song !== "string" || !song.trim()) {
-    return { available: false, live: false, label: "Last.fm", title: "View profile", age: "" };
+    return { available: false, live: false, label: "Music", title: "View profile", age: "" };
   }
   const live = track["@attr"]?.nowplaying === "true";
   return {
@@ -56,28 +56,50 @@ export function playback(track, now) {
   };
 }
 
-function titleText(title, compact) {
-  let width = 0;
+function textLength(pixels) {
+  return ` textLength="${pixels}" lengthAdjust="spacingAndGlyphs"`;
+}
+
+function titleText(title, compact, hasTime) {
+  const position = compact ? 'dx="46"' : 'x="182"';
+  const limit = compact ? (hasTime ? 16 : 21) : 39;
+  // Leave room for the 46 px gap and the widest elapsed time, including fallback fonts.
+  const maxWidth = compact ? (hasTime ? 84 : 146) : (hasTime ? 256 : 274);
+  let units = 0;
   let short = "";
   for (const character of title.replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, " ")) {
-    width += /[\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
-    if (width > (compact ? 32 : 39)) {
+    units += /[MWmw@%ЖШЩЮФЫжшщюфы\u2e80-\uFFFF\u{10000}-\u{10ffff}]/u.test(character) ? 2 : 1;
+    if (units > limit) {
       short += "…";
       break;
     }
     short += character;
   }
-  const fit = width > (compact ? 25 : 30) ? ` textLength="${compact ? 220 : 274}" lengthAdjust="spacingAndGlyphs"` : "";
+  // Budget a full em per unit before a timestamp. Only constrain titles that may overflow.
+  const emWidth = units * (compact ? 13 : 15);
+  const needsFit = hasTime ? emWidth > maxWidth : units > (compact ? 17 : 30);
+  const width = hasTime ? Math.min(maxWidth, Math.round(emWidth * 0.55)) : maxWidth;
+  const fit = needsFit ? textLength(width) : "";
   const escaped = short.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return `<text y="21"${fit}>${escaped}</text>`;
+  return `<tspan ${position}${fit}>${escaped}</tspan>`;
 }
 
-function widget({ available, label, title, age }, { dark, animate, compact }) {
-  const width = compact ? 390 : 560;
-  const height = age ? 48 : 32;
-  const titleX = compact ? 111 : 140;
+function widget({ label, title, age }, { theme, animate, compact }) {
+  const width = compact ? 340 : 560;
+  const track = titleText(title, compact, Boolean(age));
+  // Reserve the Arial widths of “Last played” and “59 min ago” even with wider fallback fonts.
+  const labelFit = compact && age ? textLength(71.53) : "";
+  const timeFit = age.length >= 10 ? textLength(compact ? 54.44 : 64.33) : "";
+  const timestamp = age ? `<tspan dx="46" opacity=".8" font-size="${compact ? 11 : 13}"${timeFit}>${age}</tspan>` : "";
+  const dark = theme === "/dark.svg";
   const ink = dark ? "#e6edf3" : "#273445";
   const accent = dark ? "#ffbd54" : "#a65b00";
+  const autoTheme = theme === "/track.svg" ? `<style>
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3 }
+      rect { fill: #ffbd54 }
+    }
+  </style>` : "";
   const motion = animate ? `<style>
     @keyframes pulse { from { transform: scaleY(.24) } to { transform: scaleY(1) } }
     @media (prefers-reduced-motion: no-preference) {
@@ -89,16 +111,12 @@ function widget({ available, label, title, age }, { dark, animate, compact }) {
   const bars = [8, 14, 19, 12, 16].map((barHeight, index) =>
     `<rect x="${index * 4 + 3}" y="${24 - barHeight}" width="2.5" height="${barHeight}" rx="1"/>`
   ).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="32" viewBox="0 0 ${width} 32">
+    ${autoTheme}
     ${motion}
     <g fill="${accent}">${bars}</g>
     <g font-family="Arial, sans-serif" font-size="${compact ? 13 : 15}" fill="${ink}">
-      <text x="${compact ? 32 : 42}" y="21" font-weight="bold">${label}</text>
-      <svg x="${titleX}" y="0" width="${compact ? 224 : 280}" height="32" overflow="hidden">
-        ${titleText(title, compact)}
-      </svg>
-      <text x="${width - 6}" y="21" text-anchor="end" opacity=".8" font-size="${compact ? 11 : 13}">${available ? "Last.fm" : ""}</text>
-      ${age ? `<text x="${titleX}" y="40" font-size="12" opacity=".76">${age}</text>` : ""}
+      <text x="${compact ? 30 : 42}" y="21"><tspan font-weight="bold"${labelFit}>${label}</tspan>${track}${timestamp}</text>
     </g>
   </svg>`;
 }
@@ -106,7 +124,7 @@ function widget({ available, label, title, age }, { dark, animate, compact }) {
 export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
-    if (pathname !== "/dark.svg" && pathname !== "/light.svg") return new Response(null, { status: 404 });
+    if (!["/track.svg", "/dark.svg", "/light.svg"].includes(pathname)) return new Response(null, { status: 404 });
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
@@ -115,7 +133,7 @@ export default {
       : { status: "unavailable" };
     const state = playback(track, Date.now());
     const display = {
-      dark: pathname === "/dark.svg",
+      theme: pathname,
       animate: state.live && searchParams.get("motion") !== "off",
       compact: searchParams.get("compact") === "1",
     };
