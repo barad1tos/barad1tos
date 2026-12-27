@@ -60,35 +60,65 @@ function textLength(pixels) {
   return ` textLength="${pixels}" lengthAdjust="spacingAndGlyphs"`;
 }
 
-function titleText(title, compact, hasTime) {
-  const position = compact ? 'dx="46"' : 'x="182"';
-  const limit = compact ? (hasTime ? 16 : 21) : 39;
-  // Leave room for the 46 px gap and the widest elapsed time, including fallback fonts.
-  const maxWidth = compact ? (hasTime ? 84 : 146) : (hasTime ? 256 : 274);
-  let units = 0;
-  let short = "";
-  const sanitized = title.replace(/[\p{Cc}\p{Cs}\u{FFFE}\u{FFFF}]/gu, " ");
-  for (const character of sanitized) {
-    const wide = character.codePointAt(0) >= 0x2e80 || /[MWmw@%ЖШЩЮФЫжшщюфы]/u.test(character);
-    units += wide ? 2 : 1;
-    if (units > limit) {
-      short += "…";
-      break;
+const graphemes = new Intl.Segmenter("uk", { granularity: "grapheme" });
+
+function glyphUnits(glyph) {
+  return glyph.codePointAt(0) >= 0x2e80 || /[MWmw@%ЖШЩЮФЫжшщюфы]/u.test(glyph) ? 2 : 1;
+}
+
+function wrapTitle(glyphs, limit) {
+  const rows = [];
+  let start = 0;
+  while (start < glyphs.length) {
+    let end = start;
+    let boundary = start;
+    let units = 0;
+    while (end < glyphs.length && units + glyphs[end].units <= limit) {
+      units += glyphs[end].units;
+      if (!glyphs[end].text.trim()) boundary = end + 1;
+      end++;
     }
-    short += character;
+    // Split an unbroken word only when it cannot fit on its own line.
+    if (end < glyphs.length && boundary > start && glyphs[end].text.trim()) end = boundary;
+    // Keep separators with the previous row even when a word fills it exactly.
+    while (end < glyphs.length && !glyphs[end].text.trim()) end++;
+    rows.push(glyphs.slice(start, end));
+    start = end;
   }
-  // Budget a full em per unit before a timestamp. Only constrain titles that may overflow.
-  const emWidth = units * (compact ? 13 : 15);
-  const needsFit = hasTime ? emWidth > maxWidth : units > (compact ? 17 : 30);
-  const width = hasTime ? Math.min(maxWidth, Math.round(emWidth * 0.55)) : maxWidth;
-  const fit = needsFit ? textLength(width) : "";
-  const escaped = short.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return `<tspan ${position}${fit}>${escaped}</tspan>`;
+  return rows;
+}
+
+function titleLayout(title, compact, hasTime) {
+  const clean = title.replace(/[\p{Cc}\p{Cs}\u{FFFE}\u{FFFF}]/gu, " ");
+  const glyphs = Array.from(graphemes.segment(clean), ({ segment }) => ({
+    text: segment, units: glyphUnits(segment),
+  }));
+  const size = row => row.reduce((total, glyph) => total + glyph.units, 0);
+  const units = size(glyphs);
+  const font = compact ? 13 : 15;
+  const average = font * 0.55;
+  const inlineWidth = hasTime ? 84 : 146;
+  const rowWidth = hasTime ? 198 : 300;
+  const wrap = compact && Math.round(units * average) > inlineWidth;
+  const rows = wrap ? wrapTitle(glyphs, Math.floor(rowWidth / average)) : [glyphs];
+  // Keep the artist at x=182 and reserve the gap, timestamp and right margin.
+  const reserved = 182 + (hasTime ? 122 : 12);
+  const width = compact ? 340 : Math.min(840, Math.max(560, reserved + Math.round(units * average)));
+  const height = 32 + (wrap ? 18 * rows.length : 0);
+  const position = wrap ? 'x="30" dy="18"' : compact ? 'dx="46"' : 'x="182"';
+  const maxWidth = compact ? (wrap ? rowWidth : inlineWidth) : width - reserved;
+  const track = rows.map(row => {
+    const rowUnits = size(row);
+    const fit = rowUnits * font > maxWidth ? textLength(Math.min(maxWidth, Math.round(rowUnits * average))) : "";
+    const text = row.map(glyph => glyph.text).join("");
+    const escaped = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    return `<tspan ${position}${fit}>${escaped}</tspan>`;
+  }).join("");
+  return { width, height, font, track };
 }
 
 function widget({ label, title, age }, { theme, animate, compact }) {
-  const width = compact ? 340 : 560;
-  const track = titleText(title, compact, Boolean(age));
+  const { width, height, font, track } = titleLayout(title, compact, Boolean(age));
   // Reserve the Arial widths of “Last played” and “59 min ago” even with wider fallback fonts.
   const labelFit = compact && age ? textLength(71.53) : "";
   const timeFit = age.length >= 10 ? textLength(compact ? 54.44 : 64.33) : "";
@@ -113,11 +143,11 @@ function widget({ label, title, age }, { theme, animate, compact }) {
   const bars = [8, 14, 19, 12, 16].map((barHeight, index) =>
     `<rect x="${index * 4 + 3}" y="${24 - barHeight}" width="2.5" height="${barHeight}" rx="1"/>`
   ).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="32" viewBox="0 0 ${width} 32">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     ${autoTheme}
     ${motion}
     <g fill="${accent}">${bars}</g>
-    <g font-family="Arial, sans-serif" font-size="${compact ? 13 : 15}" fill="${ink}">
+    <g font-family="Arial, sans-serif" font-size="${font}" fill="${ink}">
       <text x="${compact ? 30 : 42}" y="21"><tspan font-weight="bold"${labelFit}>${label}</tspan>${track}${timestamp}</text>
     </g>
   </svg>`;
