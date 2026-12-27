@@ -10,3 +10,18 @@ I build infrastructure, developer tools and interfaces that get out of your way.
   <source media="(max-width: 640px)" srcset="assets/stack-small.svg">
   <img src="assets/stack.svg" alt="Languages: Go, Kotlin, Python, Swift, Bash. Infrastructure: Terraform, Kubernetes, GitHub Actions, GitLab CI. Environment: macOS, IntelliJ IDEA, Ghostty, Obsidian.">
 </picture>
+
+---
+
+<a href="https://www.last.fm/user/barad1toz">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="https://profile-lastfm.barad1tos.workers.dev/dark.svg?compact=1&amp;motion=off">
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="https://profile-lastfm.barad1tos.workers.dev/light.svg?compact=1&amp;motion=off">
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="https://profile-lastfm.barad1tos.workers.dev/dark.svg?compact=1">
+    <source media="(max-width: 640px)" srcset="https://profile-lastfm.barad1tos.workers.dev/light.svg?compact=1">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="https://profile-lastfm.barad1tos.workers.dev/dark.svg?motion=off">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://profile-lastfm.barad1tos.workers.dev/light.svg?motion=off">
+    <source media="(prefers-color-scheme: dark)" srcset="https://profile-lastfm.barad1tos.workers.dev/dark.svg">
+    <img src="https://profile-lastfm.barad1tos.workers.dev/light.svg" alt="Recent listening on Last.fm — barad1toz">
+  </picture>
+</a>
