@@ -79,8 +79,8 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.match(reduced, /Listening to/);
   assert.doesNotMatch(reduced, /@keyframes/);
   const compact = await (await request("/dark.svg?compact=1&motion=off")).text();
-  assert.match(compact, /viewBox="0 0 340 60"/);
-  assert.match(compact, /x="42" y="27"/);
+  assert.match(compact, /viewBox="0 0 390 32"/);
+  assert.match(compact, /x="111" y="0"/);
   assert.doesNotMatch(compact, /@keyframes/);
   assert.equal(api.mock.callCount(), 1);
 
@@ -90,12 +90,18 @@ test("only current music animates, across themes and a cache refresh", async (co
   assert.equal(api.mock.callCount(), 2);
   assert.match(previous, /Last played/);
   assert.match(previous, /15 min ago/);
+  const compactPrevious = await (await request("/light.svg?compact=1")).text();
+  assert.match(compactPrevious, /viewBox="0 0 390 32"/);
+  assert.match(compactPrevious, /15 min ago · Last.fm/);
+  assert.match(compactPrevious, /Last played/);
   assert.doesNotMatch(previous, /@keyframes|Listening to/);
 
   context.mock.timers.tick(31000);
   api.mock.mockImplementation(() => recent({ ...track, name: "雪".repeat(250) + "\u0000" }));
   const long = await (await request()).text();
   assert.match(long, /雪…/);
+  const compactLong = await (await request("/dark.svg?compact=1")).text();
+  assert.match(compactLong, /textLength="171"[^>]*>[^<]*雪…/);
   context.mock.timers.tick(31000);
   api.mock.mockImplementation(() => recent({ artist: { "#text": "A" }, name: "雪".repeat(24) }));
   const wide = await (await request()).text();
