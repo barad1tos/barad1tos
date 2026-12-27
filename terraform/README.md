@@ -1,7 +1,7 @@
 # Last.fm infrastructure
 
 The [Worker source directory](../worker/) contains the JavaScript, Node.js tests and Wrangler configuration.
-Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap](bootstrap/) for the original R2 bucket and its token.
+Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap](bootstrap/) for both state buckets and deployment access.
 
 Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version and the deployment serving 100% of traffic. Wrangler builds the JavaScript locally. The profile README and SVGs stay in Git.
 
@@ -78,22 +78,25 @@ The version inherits `LASTFM_API_KEY` from the latest uploaded version. Verify t
 
 ## R2 bootstrap
 
-The separate root in `bootstrap/` manages the existing Standard bucket and its account token.
 Use the original ignored `terraform/state.tfbackend` and its own S3 credentials for bootstrap only.
-The separate Worker bucket and its two access keys were provisioned outside this root.
-GitHub Actions never initializes bootstrap.
+GitHub Actions never initializes bootstrap. `storage.tf` keeps the two Standard buckets separate.
+`access.tf` scopes each object token to one bucket and the deployment token to one Worker.
+Local access and Actions use distinct tokens for the Worker bucket. The `permissions/` module
+looks up roles by name. Missing or ambiguous matches stop the plan.
 
 Run these checks without credentials before importing.
 
 ```sh
 terraform -chdir=terraform/bootstrap init -backend=false -lockfile=readonly
-terraform -chdir=terraform/bootstrap fmt -check
+terraform -chdir=terraform/bootstrap fmt -check -recursive
 terraform -chdir=terraform/bootstrap validate
 terraform -chdir=terraform/bootstrap test
-tflint --chdir=terraform/bootstrap
+tflint --chdir=terraform/bootstrap --recursive
 ```
 
-For bootstrap, set `TF_VAR_bucket_name` to the bucket in `state.tfbackend`. Use a separate
+Set `TF_VAR_account_id` to the account ID, `TF_VAR_bucket_name` to the bucket in `state.tfbackend`,
+`TF_VAR_worker_bucket_name` to the bucket in `worker.tfbackend` and `TF_VAR_worker_id` to the
+immutable ID of `profile-lastfm` from the Worker state. Use a separate
 `CLOUDFLARE_API_TOKEN` with Workers R2 Storage Read and Account API Tokens Read for the
 same account. The S3 access key ID identifies the existing account token. Import reads
 its policy without recovering its secret. Keep the S3 credentials in a credential store.
@@ -103,18 +106,24 @@ terraform -chdir=terraform/bootstrap init -backend-config=../state.tfbackend -lo
 terraform -chdir=terraform/bootstrap state list
 ```
 
-Only run the two imports when `bootstrap/terraform.tfstate` is empty in the default
-workspace. Confirm the token belongs to this bucket. For a partial import, run only
-the missing command. Do not apply a plan that creates or replaces the backend.
+Import only missing addresses in the default workspace. Match each token ID to its name and scope
+before importing. Use the IDs of the local Worker state token, Actions Worker state token and
+Workers Editor token below. Never supply a secret access key or bearer token as an import ID.
 
 ```sh
 terraform -chdir=terraform/bootstrap import cloudflare_r2_bucket.state "$TF_VAR_account_id/$TF_VAR_bucket_name/default"
 terraform -chdir=terraform/bootstrap import cloudflare_account_token.state "$TF_VAR_account_id/$AWS_ACCESS_KEY_ID"
+terraform -chdir=terraform/bootstrap import cloudflare_r2_bucket.worker "$TF_VAR_account_id/$TF_VAR_worker_bucket_name/default"
+terraform -chdir=terraform/bootstrap import 'cloudflare_account_token.worker_state["local"]' "$TF_VAR_account_id/$LOCAL_TOKEN_ID"
+terraform -chdir=terraform/bootstrap import 'cloudflare_account_token.worker_state["actions"]' "$TF_VAR_account_id/$ACTIONS_TOKEN_ID"
+terraform -chdir=terraform/bootstrap import cloudflare_account_token.deploy "$TF_VAR_account_id/$DEPLOY_TOKEN_ID"
 terraform -chdir=terraform/bootstrap plan -detailed-exitcode
 ```
 
-Expect two managed resources and exit code 0. Keep both `prevent_destroy` guards in
-place. Before rotating access, verify a second working credential for the affected bucket.
+Expect six managed resources and exit code 0. Keep the read-only provider token and
+`prevent_destroy` guards. Never apply a plan that creates or replaces tokens. Cloudflare
+returns a secret value on creation and the provider can persist it in state. Importing an
+existing token reads metadata only.
 Restore the Worker provider credentials before running a Worker plan.
 
 ## Worker recovery
