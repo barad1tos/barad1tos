@@ -20,7 +20,7 @@
   </g>
   <g transform="translate(2 60)">
     <path d="M3 15V3H17V15M1 16H19"/>
-    <text class="label" x="40" y="15">Environment</text>
+    <text class="label" x="40" y="15">Tools</text>
     <text x="180" y="15">macOS · IntelliJ IDEA · Ghostty · Obsidian</text>
   </g>
 </svg>
