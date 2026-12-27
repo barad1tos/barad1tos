@@ -1,8 +1,20 @@
 mock_provider "cloudflare" {}
 
+override_module {
+  target = module.permissions
+  outputs = {
+    ids = {
+      object_write  = ["mock-object-write"]
+      worker_editor = ["mock-worker-editor"]
+    }
+  }
+}
+
 variables {
-  account_id  = "0123456789abcdef0123456789abcdef"
-  bucket_name = "test-profile-state"
+  account_id         = "0123456789abcdef0123456789abcdef"
+  bucket_name        = "test-profile-state"
+  worker_bucket_name = "test-worker-state"
+  worker_id          = "fedcba9876543210fedcba9876543210"
 }
 
 run "state_storage" {
@@ -25,7 +37,7 @@ run "state_storage" {
       cloudflare_account_token.state.account_id == var.account_id &&
       cloudflare_account_token.state.status == "active" &&
       one(cloudflare_account_token.state.policies).effect == "allow" &&
-      one(one(cloudflare_account_token.state.policies).permission_groups).id == "2efd5506f9c8494dacb1fa10a3e7d5b6" &&
+      one(one(cloudflare_account_token.state.policies).permission_groups).id == "mock-object-write" &&
       jsondecode(one(cloudflare_account_token.state.policies).resources) == {
         "com.cloudflare.edge.r2.bucket.0123456789abcdef0123456789abcdef_default_test-profile-state" = "*"
       }
@@ -52,4 +64,98 @@ run "reject_wildcard_bucket" {
   }
 
   expect_failures = [var.bucket_name]
+}
+
+run "deployment_access" {
+  command = plan
+
+  assert {
+    condition = (
+      cloudflare_r2_bucket.worker.name == var.worker_bucket_name &&
+      cloudflare_r2_bucket.worker.account_id == var.account_id &&
+      cloudflare_r2_bucket.worker.jurisdiction == "default" &&
+      lower(cloudflare_r2_bucket.worker.location) == "eeur" &&
+      cloudflare_r2_bucket.worker.storage_class == "Standard" &&
+      cloudflare_r2_bucket.worker.force_destroy != true
+    )
+    error_message = "Worker state must stay in its own Standard bucket."
+  }
+
+  assert {
+    condition = (
+      toset(keys(cloudflare_account_token.worker_state)) == toset(["local", "actions"]) &&
+      alltrue([for token in cloudflare_account_token.worker_state : (
+        token.account_id == var.account_id && token.status == "active" &&
+        one(token.policies).effect == "allow" &&
+        one(one(token.policies).permission_groups).id == "mock-object-write" &&
+        jsondecode(one(token.policies).resources) == {
+          "com.cloudflare.edge.r2.bucket.0123456789abcdef0123456789abcdef_default_test-worker-state" = "*"
+        }
+      )])
+    )
+    error_message = "Both Worker state keys must grant object access only in the Worker bucket."
+  }
+
+  assert {
+    condition = (
+      cloudflare_account_token.deploy.account_id == var.account_id &&
+      cloudflare_account_token.deploy.status == "active" &&
+      one(cloudflare_account_token.deploy.policies).effect == "allow" &&
+      one(one(cloudflare_account_token.deploy.policies).permission_groups).id == "mock-worker-editor" &&
+      jsondecode(one(cloudflare_account_token.deploy.policies).resources) == {
+        "com.cloudflare.api.account.0123456789abcdef0123456789abcdef" = {
+          "com.cloudflare.edge.worker.script.fedcba9876543210fedcba9876543210" = "*"
+        }
+      }
+    )
+    error_message = "Limit Workers Editor to the existing profile Worker."
+  }
+}
+
+run "reject_shared_bucket" {
+  command = plan
+  variables {
+    worker_bucket_name = "test-profile-state"
+  }
+  expect_failures = [var.worker_bucket_name]
+}
+
+run "reject_wildcard_worker" {
+  command = plan
+  variables {
+    worker_id = "*"
+  }
+  expect_failures = [var.worker_id]
+}
+
+run "reject_missing_permission" {
+  command = plan
+
+  override_module {
+    target = module.permissions
+    outputs = {
+      ids = {
+        object_write  = []
+        worker_editor = ["mock-worker-editor"]
+      }
+    }
+  }
+
+  expect_failures = [cloudflare_account_token.state, cloudflare_account_token.worker_state]
+}
+
+run "reject_ambiguous_permission" {
+  command = plan
+
+  override_module {
+    target = module.permissions
+    outputs = {
+      ids = {
+        object_write  = ["mock-object-write"]
+        worker_editor = ["first", "second"]
+      }
+    }
+  }
+
+  expect_failures = [cloudflare_account_token.deploy]
 }
