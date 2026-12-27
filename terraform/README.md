@@ -25,6 +25,11 @@ Run `node --test --experimental-test-coverage` for a local coverage report.
 The widget tests share one module and advance the mock clock between cases.
 Importing a fresh URL per test splits coverage across copies of the same file.
 
+Run `prek run check-js --all-files` to check JavaScript with TypeScript without
+emitting files. Wrangler generates temporary runtime declarations from the
+Worker configuration. The release script and tests use Node.js 24 types.
+Prek installs the pinned tools in its own cache.
+
 Both Terraform roots use their own `.terraform/prek` directory for validation with
 the backend disabled and read-only dependency locks. Bootstrap tests use mock
 providers. Worker tests run in CI with the built bundle. Local checks need no

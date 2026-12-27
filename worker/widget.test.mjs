@@ -100,12 +100,14 @@ test("unavailable service never presents stale listening activity", async (conte
 });
 
 test("playback labels depend on the API flag and scrobble timestamp", () => {
-  for (const [seconds, age] of [
+  /** @type {[number, string][]} */
+  const ages = [
     [0, "just now"],
     [60, "1 min ago"],
     [3600, "1 h ago"],
     [86400, "1 d ago"],
-  ]) {
+  ];
+  for (const [seconds, age] of ages) {
     const state = playback({ ...track, date: { uts: String(start / 1000 - seconds) } }, start);
     assert.equal(state.age, age);
     assert.equal(state.live, false);
@@ -197,12 +199,14 @@ test("short mobile tracks stay inline with 46 px gaps", async (context) => {
 test("wide titles leave room for the timestamp at both sizes", async (context) => {
   let item;
   const { request } = setup(context, () => recent(item));
-  for (const [artist, name, path, maxWidth] of [
+  /** @type {[string, string, string, number][]} */
+  const titles = [
     ["W".repeat(12), "W".repeat(13), "/track.svg", 536],
     ["W".repeat(12), "W".repeat(13), "/track.svg?compact=1", 198],
     ["N".repeat(13), "N".repeat(14), "/track.svg", 536],
     ["HHHH", "OOOO", "/track.svg?compact=1", 84],
-  ]) {
+  ];
+  for (const [artist, name, path, maxWidth] of titles) {
     item = { artist: { "#text": artist }, name, date: { uts: String(Date.now() / 1000 - 3540) } };
     const svg = await (await request(path)).text();
     const widths = [...svg.matchAll(/<tspan (?:x="182"|dx="46"|x="30" dy="18") textLength="(\d+)"/g)];

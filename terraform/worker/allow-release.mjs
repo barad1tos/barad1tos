@@ -3,7 +3,13 @@ import process from "node:process";
 import { json } from "node:stream/consumers";
 import { isDeepStrictEqual } from "node:util";
 
-function isWorkerRelease({ resource_changes: changes }, bundle) {
+/**
+ * @param {unknown} plan
+ * @param {string} bundle
+ */
+function isWorkerRelease(plan, bundle) {
+  if (!plan || typeof plan !== "object" || !("resource_changes" in plan)) return false;
+  const changes = plan.resource_changes;
   if (!Array.isArray(changes) || changes.length !== 3) return false;
 
   const resources = new Map(changes.map(({ address, change }) => [address, change]));
