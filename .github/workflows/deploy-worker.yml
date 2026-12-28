@@ -164,11 +164,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: barad1tos/infrastructure
-          ref: 9af26953dc95b4a3746555040e80038ce34e0109
+          ref: 32628360529e41c01a4f2d442beaef33851a93d5
           path: infrastructure
           ssh-key: ${{ secrets.INFRASTRUCTURE_DEPLOY_KEY }}
           persist-credentials: false
-          sparse-checkout: /workers/profile-lastfm/
+          sparse-checkout: |
+            /workers/profile-lastfm/
+            /modules/cloudflare-worker/
           sparse-checkout-cone-mode: false
 
       - name: Test the pinned configuration with the verified bundle
