@@ -1,7 +1,7 @@
 # Last.fm infrastructure
 
 The [Worker source directory](../worker/) contains the JavaScript, Node.js tests and Wrangler configuration.
-Terraform uses [terraform/worker](worker/) for releases and [terraform/bootstrap](bootstrap/) for state buckets, deployment access and the usage alert.
+The [Worker configuration](worker/) handles releases. The private infrastructure repository manages the state buckets, deployment access and usage alert.
 
 Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version and the deployment serving 100% of traffic. Wrangler builds the JavaScript locally. The profile README and SVGs stay in Git.
 
@@ -44,9 +44,8 @@ Changes under `worker/` or to `.pre-commit-config.yaml` also trigger a local
 Wrangler build. Run `prek run wrangler-dry-run --all-files` to repeat it.
 The hook shares the pinned tools with `check-js` and never uploads the bundle.
 
-Both Terraform roots use their own `.terraform/prek` directory for validation with
-the backend disabled and read-only dependency locks. Bootstrap tests use mock
-providers. Worker tests run in CI with the built bundle. Local checks need no
+Validation uses `.terraform/prek` with the backend disabled and read-only dependency
+locks. Worker tests run in CI with the built bundle. Local checks need no
 production credentials. ShellCheck also checks workflow scripts through actionlint. Checkov
 scans Terraform and GitHub Actions. The [local policy](../.checkov/preserve-resources.yaml)
 requires deletion protection for persistent resources. Worker versions and
@@ -55,13 +54,13 @@ deployments are replaced during releases.
 TFLint checks naming conventions and descriptions for variables and outputs.
 The provider lock hook checks for enough hashes per provider when a lock file
 changes. It cannot identify platforms from hashes alone. After changing provider
-requirements, refresh the affected root with Terraform as shown for bootstrap below.
+requirements, refresh the affected root with Terraform as shown below.
 
 ```sh
-TF_DATA_DIR="$PWD/terraform/bootstrap/.terraform/prek" \
-  terraform -chdir=terraform/bootstrap init -backend=false -input=false
-TF_DATA_DIR="$PWD/terraform/bootstrap/.terraform/prek" \
-  terraform -chdir=terraform/bootstrap providers lock -platform=darwin_arm64 -platform=linux_amd64
+TF_DATA_DIR="$PWD/terraform/worker/.terraform/prek" \
+  terraform -chdir=terraform/worker init -backend=false -input=false
+TF_DATA_DIR="$PWD/terraform/worker/.terraform/prek" \
+  terraform -chdir=terraform/worker providers lock -platform=darwin_arm64 -platform=linux_amd64
 ```
 
 Review the resulting lock file before staging it.
@@ -139,73 +138,6 @@ terraform -chdir=terraform/worker plan -detailed-exitcode
 ```
 
 The version inherits `LASTFM_API_KEY` from the latest uploaded version. Verify that version has the secret before a release. For a new installation, bootstrap the Worker with this secret in Cloudflare first. Never pass the key to Terraform. Avoid separate Wrangler deployments once Terraform manages traffic.
-
-## Infrastructure bootstrap
-
-Use the original ignored `terraform/state.tfbackend` and its own S3 credentials for bootstrap only.
-GitHub Actions never initializes bootstrap. `storage.tf` keeps the two Standard buckets separate.
-`access.tf` scopes each object token to one bucket and the deployment token to one Worker.
-Local access and Actions use distinct tokens for the Worker bucket. The `permissions/` module
-looks up roles by name. Missing or ambiguous matches stop the plan.
-
-The USD 5 policy in `notifications.tf` sends an account-wide usage email. Charges can continue
-above the threshold. The automatic Cloudflare alert stays outside Terraform.
-Supply its matching recipient through `TF_VAR_budget_email`. The address is stored in private
-bootstrap state and redacted in the CLI. Keep it out of Git.
-
-In `github.tf`, bootstrap tracks the existing `production` environment and its `main` branch
-policy. The plan checks the five secret names listed above. GitHub returns only names and
-timestamps. Manage secret values separately in GitHub Actions.
-
-Run these checks without credentials before importing.
-
-```sh
-terraform -chdir=terraform/bootstrap init -backend=false -lockfile=readonly
-terraform -chdir=terraform/bootstrap fmt -check -recursive
-terraform -chdir=terraform/bootstrap validate
-terraform -chdir=terraform/bootstrap test
-tflint --chdir=terraform/bootstrap --recursive
-```
-
-Set `TF_VAR_account_id` to the account ID, `TF_VAR_bucket_name` to the bucket in `state.tfbackend`,
-`TF_VAR_worker_bucket_name` to the bucket in `worker.tfbackend` and `TF_VAR_worker_id` to the
-immutable ID of `profile-lastfm` from the Worker state. Use a separate
-`CLOUDFLARE_API_TOKEN` with Workers R2 Storage Read, Account API Tokens Read and Notifications Read for the
-same account. The S3 access key ID identifies the existing account token. Import reads
-its policy without recovering its secret. Keep the S3 credentials in a credential store.
-
-For live bootstrap operations, provide `GITHUB_TOKEN` with read access to repository
-administration and environment secrets. Keep it in the process environment.
-Use the numeric ID of the existing `main` branch policy as `MAIN_POLICY_ID`.
-
-```sh
-terraform -chdir=terraform/bootstrap init -backend-config=../state.tfbackend -lockfile=readonly
-terraform -chdir=terraform/bootstrap state list
-```
-
-Import only missing addresses in the default workspace. Match each token ID to its name and scope
-before importing. Use the IDs of the local Worker state token, Actions Worker state token and
-Workers Editor token below. Never supply a secret access key or bearer token as an import ID.
-
-```sh
-terraform -chdir=terraform/bootstrap import cloudflare_r2_bucket.state "$TF_VAR_account_id/$TF_VAR_bucket_name/default"
-terraform -chdir=terraform/bootstrap import cloudflare_account_token.state "$TF_VAR_account_id/$AWS_ACCESS_KEY_ID"
-terraform -chdir=terraform/bootstrap import cloudflare_r2_bucket.worker "$TF_VAR_account_id/$TF_VAR_worker_bucket_name/default"
-terraform -chdir=terraform/bootstrap import 'cloudflare_account_token.worker_state["local"]' "$TF_VAR_account_id/$LOCAL_TOKEN_ID"
-terraform -chdir=terraform/bootstrap import 'cloudflare_account_token.worker_state["actions"]' "$TF_VAR_account_id/$ACTIONS_TOKEN_ID"
-terraform -chdir=terraform/bootstrap import cloudflare_account_token.deploy "$TF_VAR_account_id/$DEPLOY_TOKEN_ID"
-# Use the policy ID of the separate USD 5 alert.
-terraform -chdir=terraform/bootstrap import cloudflare_notification_policy.budget "$TF_VAR_account_id/$BUDGET_POLICY_ID"
-terraform -chdir=terraform/bootstrap import github_repository_environment.production barad1tos:production
-terraform -chdir=terraform/bootstrap import github_repository_environment_deployment_policy.main "barad1tos:production:$MAIN_POLICY_ID"
-terraform -chdir=terraform/bootstrap plan -detailed-exitcode
-```
-
-Expect nine managed resources and exit code 0. Keep the read-only provider token and
-`prevent_destroy` guards. Never apply a plan that creates or replaces tokens. Cloudflare
-returns a secret value on creation and the provider can persist it in state. Importing an
-existing token reads metadata only.
-Restore the Worker provider credentials before running a Worker plan.
 
 ## Worker recovery
 
