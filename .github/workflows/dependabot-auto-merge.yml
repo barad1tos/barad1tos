@@ -1,0 +1,99 @@
+name: Merge Dependabot Actions updates
+
+on:
+  workflow_run:
+    workflows: [Last.fm Worker]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.repository == 'barad1tos/barad1tos' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/github_actions/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      pull-requests: read
+      checks: read
+      statuses: read
+    steps:
+      # workflow_run uses the default branch. Never run code or read artifacts from the PR here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Merge only tested action pins on the current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_QUERY: |
+            query($branch: String!) {
+              repository(owner: "barad1tos", name: "barad1tos") {
+                pullRequests(headRefName: $branch, baseRefName: "main", states: OPEN, first: 1) {
+                  totalCount
+                  nodes {
+                    number headRefOid baseRefOid isDraft isCrossRepository mergeStateStatus reviewDecision
+                    author { ... on Bot { login } }
+                    reviewRequests(first: 1) { totalCount }
+                    reviewThreads(first: 100) { totalCount nodes { isResolved } }
+                    latestReviews(first: 100) { totalCount nodes { state } }
+                    commits(last: 1) {
+                      totalCount
+                      nodes {
+                        commit {
+                          oid
+                          statusCheckRollup {
+                            state
+                            contexts(first: 100) {
+                              totalCount
+                              nodes {
+                                ... on CheckRun { name conclusion checkSuite { app { slug } } }
+                                ... on StatusContext { state }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/compare/$GITHUB_SHA...$TESTED_SHA" > "$RUNNER_TEMP/compare.json"
+          # Every promoted pin must also occur in the verification job at the tested SHA.
+          gh api "$repo/contents/.github/workflows/deploy-worker.yml?ref=$TESTED_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' |
+            yq -r '.jobs.verify.steps[] | select(has("uses")) | .uses' > "$RUNNER_TEMP/verified.txt"
+          # External checks may still be running when Verify Worker finishes.
+          for delay in 0 10 20 30 60 60 60; do
+            sleep "$delay"
+            number=$(gh api graphql -f branch="$BRANCH" -f query="$PR_QUERY" |
+              node --input-type=module -e '
+                import { readFileSync } from "node:fs";
+                import { json } from "node:stream/consumers";
+                import { canMerge } from "./scripts/allow-dependabot.mjs";
+                const { GITHUB_SHA, TESTED_SHA, RUNNER_TEMP } = process.env;
+                const pulls = (await json(process.stdin)).data.repository.pullRequests;
+                const diff = JSON.parse(readFileSync(RUNNER_TEMP + "/compare.json", "utf8"));
+                const verified = new Set(readFileSync(RUNNER_TEMP + "/verified.txt", "utf8").trim().split("\n"));
+                const [pull] = pulls.nodes;
+                if (pulls.totalCount === 1 && canMerge(pull, diff, GITHUB_SHA, TESTED_SHA, verified)) console.log(pull.number);
+              ')
+            if [[ -n "$number" ]]; then
+              merged=$(gh api --method PUT "$repo/pulls/$number/merge" -f sha="$TESTED_SHA" --jq .merged)
+              test "$merged" = true
+              exit 0
+            fi
+          done
+          echo "::notice::No eligible update. Leaving the pull request open."

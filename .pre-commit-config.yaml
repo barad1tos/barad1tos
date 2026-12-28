@@ -72,7 +72,7 @@ repos:
         language: node
         additional_dependencies: &worker-tools [typescript@5.9.3, "@types/node@24.19.5", wrangler@4.177.0]
         entry: bash scripts/check-js.sh
-        files: '(^worker/.*\.mjs$|^terraform/worker/.*\.mjs$|^worker/wrangler\.jsonc$|^scripts/check-js\.sh$|^\.pre-commit-config\.yaml$)'
+        files: '(^(worker|terraform/worker|scripts)/.*\.mjs$|^worker/wrangler\.jsonc$|^scripts/check-js\.sh$|^\.pre-commit-config\.yaml$)'
         pass_filenames: false
 
       - id: node-test

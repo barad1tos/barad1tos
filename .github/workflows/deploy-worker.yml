@@ -91,15 +91,34 @@ jobs:
           terraform -chdir=terraform/worker test
           tflint --chdir=terraform/worker
 
-      - name: Pass the tested bundle to the release job
+      - name: Upload the tested bundle for deployment or Dependabot verification
         id: upload
-        if: steps.merge.outputs.merged == 'true'
+        if: >-
+          steps.merge.outputs.merged == 'true' ||
+          (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: worker-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bundle/widget.js*
           if-no-files-found: error
           retention-days: 1
+
+      - name: Download the Dependabot test bundle without production credentials
+        if: github.event_name == 'pull_request' && steps.upload.outcome == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.upload.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/download
+          digest-mismatch: error
+      - name: Check the artifact round trip
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          test -n "$ARTIFACT_ID"
+          cmp "$RUNNER_TEMP"/{bundle,download}/widget.js
+          cmp "$RUNNER_TEMP"/{bundle,download}/widget.js.sha256
 
   deploy:
     name: Deploy Worker
