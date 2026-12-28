@@ -11,13 +11,16 @@ repos:
         types: [file]
         files: '(\.json$|^worker/wrangler\.jsonc$)'
       - id: end-of-file-fixer
+        stage_fixed: true
       - id: trailing-whitespace
+        stage_fixed: true
         args: [--markdown-linebreak-ext=md]
 
   - repo: local
     hooks:
       - id: prettier-yaml
         name: Format YAML with Prettier
+        stage_fixed: true
         language: node
         additional_dependencies: [prettier@3.10.3]
         entry: prettier --write --parser yaml --print-width 120 --no-config --no-editorconfig

@@ -7,8 +7,9 @@ Terraform owns `profile-lastfm`, its workers.dev visibility, the Worker version 
 
 ## Local checks
 
-Run `prek run --all-files` at the repository root. The shared Git hook runs
-`prek run --hook-stage pre-commit` on staged changes. Keep the existing hooks path.
+Use prek 0.6.2, the same version as CI. The shared Git configuration already
+registers the native pre-commit hook. Keep the existing hooks path.
+Run `prek run --all-files` at the repository root to check the whole project.
 The first run installs pinned hooks in the prek cache. Use Go, Python 3.12,
 ShellCheck, Terraform 1.13.x and TFLint on the development machine.
 For local coverage checks, use Node.js 24.x from 24.23.0 or Node.js 26.7.0 or later.
@@ -20,8 +21,10 @@ during a full prek run.
 Biome checks formatting, imports and lint rules on staged JavaScript and JSON files.
 Run `prek run biome-ci --all-files` to check them all.
 
-Prettier formats staged YAML files before yamllint checks them. If Prettier
-changes a file, review and stage the edits before retrying the commit.
+On a normal `git commit`, prek stages fixes from `end-of-file-fixer`,
+`trailing-whitespace` and YAML Prettier before yamllint runs. If a later
+check fails, the fixes stay staged. Manual runs and commits with a temporary
+index such as `git commit -a` leave fixes in the working tree for review.
 Run `prek run prettier-yaml yamllint --all-files` to format and lint all YAML files.
 
 The `node-test` hook runs both Node.js suites on every commit, including commits
