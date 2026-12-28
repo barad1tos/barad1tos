@@ -1,8 +1,9 @@
-/.wrangler/*
+# Local Wrangler cache and environment files
+/.wrangler/
 .env*
 .dev.vars*
 
-# Local infrastructure files from earlier checkouts
+# Local Terraform data, including builds from earlier checkouts
 .terraform/
 /terraform/.build/
 *.tfstate
