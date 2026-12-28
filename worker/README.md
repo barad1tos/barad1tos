@@ -25,8 +25,14 @@ map. Editing this README alone neither starts nor invalidates a deployment.
 
 Production is restricted to main. It checks out a pinned revision of the private
 infrastructure repository. The read-only `INFRASTRUCTURE_DEPLOY_KEY` grants access
-to that repository. Sparse checkout limits the working tree to the Worker root.
-To adopt an infrastructure change, review and update the full commit SHA in the workflow.
+to that repository. Sparse checkout limits the working tree to the Terraform
+root at `workers/profile-lastfm/` and its shared module at `modules/cloudflare-worker/`
+from the same commit.
+
+Review the infrastructure change and pin the full commit SHA in the workflow.
+If the change moves resources in state, pause releases and complete the moves
+separately. Verify an empty plan at the new SHA before merging the workflow
+update. Resume releases once the production check passes.
 
 Terraform validates the configuration and runs mock tests against the downloaded
 bundle before the live plan. Only the plan and release step receives Cloudflare
