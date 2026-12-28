@@ -1,3 +1,14 @@
 /.wrangler/*
 .env*
 .dev.vars*
+
+# Local infrastructure files from earlier checkouts
+.terraform/
+/terraform/.build/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.tfbackend
+crash*.log

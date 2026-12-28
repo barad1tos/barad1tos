@@ -38,16 +38,6 @@ repos:
     hooks:
       - id: gitleaks
 
-  - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: 52c56ec8f239981bed34adb0ef9bfc07d80639df # v1.110.0
-    hooks:
-      - id: terraform_providers_lock
-        name: Check provider locks for macOS ARM64 and Linux AMD64
-        args:
-          - --hook-config=--mode=check-lockfile-is-cross-platform
-          - --args=-platform=darwin_arm64
-          - --args=-platform=linux_amd64
-
   - repo: https://github.com/rhysd/actionlint
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
     hooks:
@@ -70,20 +60,13 @@ repos:
         entry: shellcheck
         types: [shell]
 
-      - id: terraform
-        name: Terraform format, validation and TFLint
-        language: system
-        entry: bash scripts/check-terraform.sh
-        files: ^(terraform/.*\.(tf(vars)?(\.json)?|hcl)|worker/wrangler\.jsonc|scripts/check-terraform\.sh|\.pre-commit-config\.yaml)$
-        pass_filenames: false
-
       - id: checkov
-        name: Checkov for Terraform and GitHub Actions
+        name: Checkov for GitHub Actions
         language: python
         language_version: python3.12
         additional_dependencies: [checkov==3.4.18]
-        entry: checkov -d . --framework terraform github_actions --external-checks-dir .checkov --compact
-        files: ^(terraform/.*\.(tf(vars)?(\.json)?|hcl)|\.checkov/.*\.ya?ml|\.github/workflows/.*\.ya?ml|\.pre-commit-config\.yaml)$
+        entry: checkov -d . --framework github_actions --compact
+        files: ^(\.github/workflows/.*\.ya?ml|\.pre-commit-config\.yaml)$
         pass_filenames: false
 
       - id: check-js
@@ -91,11 +74,11 @@ repos:
         language: node
         additional_dependencies: &worker-tools [typescript@5.9.3, "@types/node@24.19.5", wrangler@4.177.0]
         entry: bash scripts/check-js.sh
-        files: '(^(worker|terraform/worker|scripts)/.*\.mjs$|^worker/wrangler\.jsonc$|^scripts/check-js\.sh$|^\.pre-commit-config\.yaml$)'
+        files: '(^(worker|scripts)/.*\.mjs$|^worker/wrangler\.jsonc$|^scripts/check-js\.sh$|^\.pre-commit-config\.yaml$)'
         pass_filenames: false
 
       - id: node-test
-        name: Worker and release tests with 100% coverage
+        name: Worker and Dependabot tests with 100% coverage
         language: system
         entry: node --test
         args:
