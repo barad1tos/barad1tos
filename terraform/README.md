@@ -20,6 +20,10 @@ during a full prek run.
 Biome checks formatting, imports and lint rules on staged JavaScript and JSON files.
 Run `prek run biome-ci --all-files` to check them all.
 
+Prettier formats staged YAML files before yamllint checks them. If Prettier
+changes a file, review and stage the edits before retrying the commit.
+Run `prek run prettier-yaml yamllint --all-files` to format and lint all YAML files.
+
 The `node-test` hook runs both Node.js suites on every commit, including commits
 that only delete tests. It requires 100% coverage of lines, branches and functions.
 Source files that the tests never load count as uncovered.
