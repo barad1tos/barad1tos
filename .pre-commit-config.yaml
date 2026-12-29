@@ -1,24 +1,34 @@
+# Shared groups follow the dotfiles prek catalog.
+minimum_prek_version: "0.6.2"
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
     hooks:
       - id: check-merge-conflict
+        groups: [base]
         args: [--assume-in-merge]
       - id: detect-private-key
+        groups: [base]
       - id: check-yaml
+        groups: [yaml]
       - id: check-json
+        groups: [json]
         # Terraform reads wrangler.jsonc with jsondecode.
         types: [file]
         files: '(\.json$|^worker/wrangler\.jsonc$)'
       - id: end-of-file-fixer
+        groups: [base]
         stage_fixed: true
       - id: trailing-whitespace
+        groups: [base]
         stage_fixed: true
         args: [--markdown-linebreak-ext=md]
 
   - repo: local
     hooks:
       - id: prettier-yaml
+        groups: [yaml]
         name: Format YAML with Prettier
         stage_fixed: true
         language: node
@@ -30,6 +40,7 @@ repos:
     rev: cba56bcde1fdd01c1deb3f945e69764c291a6530 # v1.38.0
     hooks:
       - id: yamllint
+        groups: [yaml]
         language_version: python3.12
         args: [--strict, --config-file, .yamllint.yaml]
 
@@ -37,28 +48,46 @@ repos:
     rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # v8.30.1
     hooks:
       - id: gitleaks
+        groups: [base]
 
   - repo: https://github.com/rhysd/actionlint
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
     hooks:
       - id: actionlint
+        groups: [github-actions]
         # actionlint otherwise skips shell analysis when ShellCheck is missing.
         entry: bash -ec 'shellcheck --version && exec actionlint "$@"' --
 
   - repo: https://github.com/biomejs/pre-commit
     rev: 99de4085d81af3a663961cefebca004b631fcb10 # v2.6.12
     hooks:
+      - id: biome-format
+        groups: [javascript]
+        types_or: [javascript, jsx, ts, tsx]
+        files: '\.([cm]?[jt]s|[jt]sx)$'
+        stage_fixed: true
       - id: biome-ci
+        groups: [javascript]
         entry: biome ci --error-on-warnings
         files: '\.([cm]?js|jsx|jsonc?)$'
+
+  - repo: https://github.com/scop/pre-commit-shfmt
+    rev: f610ff2b04f2e83e576ee003a985cff981e338fe # v3.15.0-1
+    hooks:
+      - id: shfmt
+        groups: [shell]
+        args: [--write, --indent=2, --case-indent, --space-redirects]
+        stage_fixed: true
 
   - repo: local
     hooks:
       - id: shellcheck
+        groups: [shell]
         name: ShellCheck
         language: system
         entry: shellcheck
         types: [shell]
+        exclude_types: [zsh]
 
       - id: checkov
         name: Checkov for GitHub Actions
