@@ -217,14 +217,21 @@ class DependabotMergeAuditTest(unittest.TestCase):
         api.assert_called_with(REPO, f"actions/runs/{RUN}/attempts/{ATTEMPT}")
 
     def test_requires_the_head_from_verify_worker_even_without_cli_head(self) -> None:
-        verification = verification_run()
-        verification["head_sha"] = "c" * 40
-        with (
-            patch("dependabot_merge_audit.github_object", side_effect=(*response(), verification)),
-            self.assertRaises(AuditError) as failure,
+        for field, value in (
+            ("head_sha", "c" * 40),
+            ("run_attempt", VERIFY_ATTEMPT + 1),
+            ("conclusion", "failure"),
         ):
-            read_verdict(REPO, RUN, base_sha=BASE)
-        self.assertEqual(failure.exception.kind, "untrusted_verification")
+            with self.subTest(field=field):
+                verification = verification_run()
+                verification[field] = value
+                with (
+                    patch("dependabot_merge_audit.github_object", side_effect=(*response(), verification)) as api,
+                    self.assertRaises(AuditError) as failure,
+                ):
+                    read_verdict(REPO, RUN, base_sha=BASE)
+                self.assertEqual(failure.exception.kind, "untrusted_verification")
+                api.assert_called_with(REPO, f"actions/runs/{VERIFY_RUN}/attempts/{VERIFY_ATTEMPT}")
 
     def test_rejects_missing_duplicate_or_failed_merge_jobs(self) -> None:
         for count, conclusion in ((0, "success"), (2, "success"), (1, "failure")):
@@ -241,14 +248,21 @@ class DependabotMergeAuditTest(unittest.TestCase):
                 self.assertEqual(failure.exception.kind, "missing_merge_job")
 
     def test_distinguishes_no_runs_from_broken_run_metadata(self) -> None:
-        with patch("dependabot_merge_audit.github_object", side_effect=({"id": 5}, {"workflow_runs": []})):
-            self.assertIsNone(read_verdict(REPO, None))
-        with (
-            patch("dependabot_merge_audit.github_object", side_effect=({"id": 5}, {"workflow_runs": [{}]})),
-            self.assertRaises(AuditError) as failure,
+        with patch(
+            "dependabot_merge_audit.github_object", side_effect=({"id": 5}, {"total_count": 0, "workflow_runs": []})
         ):
-            read_verdict(REPO, None)
-        self.assertEqual(failure.exception.kind, "invalid_metadata")
+            self.assertIsNone(read_verdict(REPO, None))
+        for malformed in (
+            {"total_count": 1, "workflow_runs": [{}]},
+            {"total_count": 1, "workflow_runs": []},
+        ):
+            with self.subTest(malformed=malformed):
+                with (
+                    patch("dependabot_merge_audit.github_object", side_effect=({"id": 5}, malformed)),
+                    self.assertRaises(AuditError) as failure,
+                ):
+                    read_verdict(REPO, None)
+                self.assertEqual(failure.exception.kind, "invalid_metadata")
 
     def test_rejects_an_invalid_workflow_id_before_reading_runs(self) -> None:
         with (

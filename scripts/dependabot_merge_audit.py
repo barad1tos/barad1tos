@@ -243,7 +243,8 @@ def latest_successful_run(repository: str, workflow_id: int) -> tuple[int, int] 
         f"actions/workflows/{workflow_id}/runs?branch=main&event=workflow_run&status=success&per_page=1",
     )
     runs = recent.get("workflow_runs")
-    if isinstance(runs, list):
+    total = recent.get("total_count")
+    if type(total) is int and total >= 0 and isinstance(runs, list) and len(runs) == min(total, 1):
         if not runs:
             return None
         latest = runs[0]
