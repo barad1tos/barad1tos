@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -63,16 +64,17 @@ def candidate() -> tuple[dict[str, Any], dict[str, Any]]:
     return response, comparison
 
 
+@cache
+def fixture_policy() -> Policy:
+    return json.loads(subprocess.check_output(["yq", "-o=json", ".", str(POLICY_PATH)], text=True))
+
+
 class DependabotPolicyTest(unittest.TestCase):
-    policy: Policy
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.policy = json.loads(subprocess.check_output(["yq", "-o=json", ".", str(POLICY_PATH)], text=True))
-
     def test_green_pinned_updates_across_workflows_include_major_versions(self) -> None:
         response, comparison = candidate()
-        self.assertEqual(eligible_pull_number(response, comparison, self.policy, "main", "tested", TESTED_PINS), 123)
+        self.assertEqual(
+            eligible_pull_number(response, comparison, fixture_policy(), "main", "tested", TESTED_PINS), 123
+        )
 
     def test_blocks_ineligible_prs(self) -> None:
         _, original_comparison = candidate()
@@ -144,12 +146,18 @@ class DependabotPolicyTest(unittest.TestCase):
             for reason, (path, value) in cases.items():
                 with self.subTest(reason=reason):
                     response, comparison = candidate()
-                    target: Any = response if is_response else comparison
-                    for key in path[:-1]:
-                        target = target[key]
-                    target[path[-1]] = value
+                    payload = response if is_response else comparison
+                    root_key, *nested_keys = path
+                    assert isinstance(root_key, str)
+                    if nested_keys:
+                        target = payload[root_key]
+                        for key in nested_keys[:-1]:
+                            target = target[key]
+                        target[nested_keys[-1]] = value
+                    else:
+                        payload[root_key] = value
                     self.assertIsNone(
-                        eligible_pull_number(response, comparison, self.policy, "main", "tested", TESTED_PINS)
+                        eligible_pull_number(response, comparison, fixture_policy(), "main", "tested", TESTED_PINS)
                     )
 
     def test_rejects_untested_pins_in_each_workflow(self) -> None:
@@ -158,14 +166,14 @@ class DependabotPolicyTest(unittest.TestCase):
                 response, comparison = candidate()
                 response["data"]["repository"]["pullRequests"]["nodes"][0]["changedFiles"] = 1
                 comparison["files"] = [file for file in comparison["files"] if file["filename"] == workflow]
-                self.assertIsNone(eligible_pull_number(response, comparison, self.policy, "main", "tested", set()))
+                self.assertIsNone(eligible_pull_number(response, comparison, fixture_policy(), "main", "tested", set()))
 
     def test_cli_emits_only_the_number_for_the_tested_sha(self) -> None:
         response, comparison = candidate()
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
             inputs = (temp / "policy.json", temp / "comparison.json", temp / "tested.txt")
-            inputs[0].write_text(json.dumps(self.policy), encoding="utf-8")
+            inputs[0].write_text(json.dumps(fixture_policy()), encoding="utf-8")
             inputs[1].write_text(json.dumps(comparison), encoding="utf-8")
             inputs[2].write_text("\n".join(TESTED_PINS), encoding="utf-8")
             for sha, expected in (("tested", "123\n"), ("old", "")):
@@ -188,10 +196,11 @@ class DependabotPolicyTest(unittest.TestCase):
             inputs = (temp / "policy.json", temp / "comparison.json", temp / "tested.txt")
             inputs[1].write_text(json.dumps(comparison), encoding="utf-8")
             inputs[2].write_text("\n".join(TESTED_PINS), encoding="utf-8")
+            valid_policy = dict(fixture_policy().items())
             policies = [
-                ("required_checks", {key: value for key, value in self.policy.items() if key != "required_checks"}),
-                ("required_checks", {**self.policy, "required_checks": {}}),
-                ("allowed_skipped_checks", {**self.policy, "allowed_skipped_checks": {"Deploy Worker": None}}),
+                ("required_checks", {key: value for key, value in valid_policy.items() if key != "required_checks"}),
+                ("required_checks", valid_policy | {"required_checks": {}}),
+                ("allowed_skipped_checks", valid_policy | {"allowed_skipped_checks": {"Deploy Worker": None}}),
             ]
             for field, invalid_policy in policies:
                 with self.subTest(field=field, policy=invalid_policy):
