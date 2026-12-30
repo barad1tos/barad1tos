@@ -98,7 +98,10 @@ jobs:
           done
           echo "verdict=hold" >> "$GITHUB_OUTPUT"
           echo "::notice::No eligible update. Leaving the pull request open."
-      # The Actions jobs API exposes successful step names to the read-only audit.
-      - name: Dependabot verdict v1 ${{ steps.decision.outputs.verdict }} ${{ github.event.workflow_run.head_sha }} ${{ github.sha }}
+      # Bind the decision to the original successful Verify Worker attempt.
+      - name: >-
+          Dependabot verdict v2 ${{ steps.decision.outputs.verdict }}
+          ${{ github.event.workflow_run.head_sha }} ${{ github.sha }}
+          ${{ github.event.workflow_run.id }} ${{ github.event.workflow_run.run_attempt }}
         if: steps.decision.outputs.verdict != ''
         run: "true"
