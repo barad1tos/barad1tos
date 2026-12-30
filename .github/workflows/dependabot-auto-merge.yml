@@ -30,6 +30,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Merge only tested action pins on the current main
+        id: decision
         env:
           GH_TOKEN: ${{ github.token }}
           PR_QUERY: |
@@ -91,7 +92,13 @@ jobs:
             if [[ -n "$number" ]]; then
               merged=$(gh api --method PUT "$repo/pulls/$number/merge" -f sha="$TESTED_SHA" --jq .merged)
               test "$merged" = true
+              printf 'verdict=eligible-%s\n' "$number" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
+          echo "verdict=hold" >> "$GITHUB_OUTPUT"
           echo "::notice::No eligible update. Leaving the pull request open."
+      # The Actions jobs API exposes successful step names to the read-only audit.
+      - name: Dependabot verdict v1 ${{ steps.decision.outputs.verdict }} ${{ github.event.workflow_run.head_sha }} ${{ github.sha }}
+        if: steps.decision.outputs.verdict != ''
+        run: "true"
