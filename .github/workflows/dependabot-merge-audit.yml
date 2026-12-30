@@ -31,25 +31,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          SOURCE_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           TRUSTED_BASE: ${{ github.event.workflow_run.head_sha }}
         run: |
           audit="$RUNNER_TEMP/dependabot_merge_audit.py"
-          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/dependabot_merge_audit.py?ref=$GITHUB_SHA" \
-            -H 'Accept: application/vnd.github.raw+json' > "$audit"
-          args=()
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            SOURCE_RUN=$(gh api \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/dependabot-auto-merge.yml/runs?branch=main&event=workflow_run&status=success&per_page=1" \
-              --jq '.workflow_runs[0].id // empty')
-            if [[ -z "$SOURCE_RUN" ]]; then
-              echo "::notice::No successful Dependabot merge workflow run exists."
-              exit 0
-            fi
-          else
-            args=(--base-sha "$TRUSTED_BASE")
+          if ! timeout 20s gh api "repos/$GITHUB_REPOSITORY/contents/scripts/dependabot_merge_audit.py?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$audit" 2>/dev/null; then
+            echo "::error::Could not load the audit reader at the current main SHA. Check GitHub availability and Contents read access before retrying."
+            exit 1
           fi
-          python3 "$audit" "$GITHUB_REPOSITORY" "$SOURCE_RUN" "${args[@]}" |
-            tee -a "$GITHUB_STEP_SUMMARY"
+          args=("$GITHUB_REPOSITORY")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            args+=("$SOURCE_RUN" --attempt "$SOURCE_ATTEMPT" --base-sha "$TRUSTED_BASE")
+          fi
+          python3 "$audit" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
 
   test:
     if: github.event_name == 'pull_request'
