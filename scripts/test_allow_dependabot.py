@@ -17,7 +17,7 @@ DEPLOY_WORKFLOW = ".github/workflows/deploy-worker.yml"
 MERGE_WORKFLOW = ".github/workflows/dependabot-auto-merge.yml"
 OLD_PIN = "a" * 40
 NEW_PIN = "b" * 40
-TESTED_PINS = {"actions/checkout@" + NEW_PIN}
+TESTED_PINS = {f"actions/checkout@{NEW_PIN}"}
 
 
 def check_run(name: str, source: str, conclusion: str = "SUCCESS") -> dict[str, Any]:
