@@ -113,6 +113,10 @@ class DependabotPolicyTest(unittest.TestCase):
             "neutral review check": ((*checks_path, 3, "conclusion"), "NEUTRAL"),
             "failed status": ((*checks_path, 4, "state"), "FAILURE"),
             "missing changed file": ((*pull_path, "changedFiles"), 3),
+            "unknown skipped check with missing source": (
+                (*checks_path, 1),
+                {"name": "Unknown", "conclusion": "SKIPPED", "checkSuite": {"app": {"slug": None}}},
+            ),
         }
         comparison_cases = {
             "behind main": (("behind_by",), 1),
@@ -121,12 +125,17 @@ class DependabotPolicyTest(unittest.TestCase):
             "new workflow": ((*file_path, "status"), "added"),
             "missing patch": ((*file_path, "patch"), None),
             "incomplete pair": ((*file_path, "patch"), patch.split("\n+")[0]),
+            "no removed pin": ((*file_path, "patch"), patch.replace("\n-", "\n+", 1)),
             "truncated patch": ((*file_path, "additions"), 2),
             "changed action": (
                 (*file_path, "patch"),
                 patch.replace("+      - uses: actions/", "+      - uses: other/"),
             ),
             "unpinned version": ((*file_path, "patch"), patch.replace(NEW_PIN, "v8")),
+            "untested SHA despite another tested change": (
+                ("files", 1, "patch"),
+                patch.replace(NEW_PIN, "c" * 40),
+            ),
             "version comment only": ((*file_path, "patch"), patch.replace(OLD_PIN, NEW_PIN)),
             "additional command": ((*file_path, "patch"), patch + "\n+      - run: echo unexpected"),
             "moved step": ((*file_path, "patch"), patch.replace("\n+", "\n       - run: echo existing\n+")),
@@ -171,3 +180,30 @@ class DependabotPolicyTest(unittest.TestCase):
                     )
                     self.assertEqual(result.stdout, expected)
                     self.assertEqual(result.stderr, "")
+
+    def test_cli_reports_invalid_policy(self) -> None:
+        response, comparison = candidate()
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            inputs = (temp / "policy.json", temp / "comparison.json", temp / "tested.txt")
+            inputs[1].write_text(json.dumps(comparison), encoding="utf-8")
+            inputs[2].write_text("\n".join(TESTED_PINS), encoding="utf-8")
+            policies = [
+                ("required_checks", {key: value for key, value in self.policy.items() if key != "required_checks"}),
+                ("required_checks", {**self.policy, "required_checks": {}}),
+                ("allowed_skipped_checks", {**self.policy, "allowed_skipped_checks": {"Deploy Worker": None}}),
+            ]
+            for field, invalid_policy in policies:
+                with self.subTest(field=field, policy=invalid_policy):
+                    inputs[0].write_text(json.dumps(invalid_policy), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(Path(__file__).with_name("allow_dependabot.py")), *map(str, inputs)],
+                        input=json.dumps(response),
+                        env={**os.environ, "GITHUB_SHA": "main", "TESTED_SHA": "tested"},
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(field, result.stderr)
+                    self.assertEqual(result.stdout, "")

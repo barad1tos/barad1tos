@@ -32,6 +32,7 @@ def checks_passed(rollup: GitHubObject | None, policy: Policy) -> bool:
         return False
 
     missing = policy["required_checks"].copy()
+    allowed_skips = policy["allowed_skipped_checks"]
     for check in contexts["nodes"]:
         if "state" in check:
             if check["state"] != "SUCCESS":
@@ -40,11 +41,11 @@ def checks_passed(rollup: GitHubObject | None, policy: Policy) -> bool:
 
         name = check["name"]
         source = check["checkSuite"]["app"]["slug"]
-        if check["conclusion"] == "SKIPPED" and policy["allowed_skipped_checks"].get(name) == source:
+        if check["conclusion"] == "SKIPPED" and name in allowed_skips and allowed_skips[name] == source:
             continue
         if check["conclusion"] != "SUCCESS":
             return False
-        if missing.get(name) == source:
+        if name in missing and missing[name] == source:
             del missing[name]
     return not missing
 
@@ -56,13 +57,15 @@ def verified_pin_replacements(file: GitHubObject, workflows: list[str], tested_p
     if not isinstance(patch, str):
         return False
     pair_count = file["additions"]
-    edits = [line for line in patch.split("\n") if line.startswith(("+", "-"))]
-    if not pair_count or pair_count != file["deletions"] or len(edits) != 2 * pair_count:
+    if not pair_count or pair_count != file["deletions"]:
         return False
 
     # Keep context lines in the comparison so a removed step can't move to a different slot.
     lines = iter(patch.split("\n"))
+    verified_pairs = 0
     for line in lines:
+        if line.startswith("+"):
+            return False
         if not line.startswith("-"):
             continue
         old = PIN.fullmatch(line)
@@ -71,7 +74,8 @@ def verified_pin_replacements(file: GitHubObject, workflows: list[str], tested_p
             return False
         if old.group(2, 3) != new.group(2, 3) or old[4] == new[4] or f"{new[3]}@{new[4]}" not in tested_pins:
             return False
-    return True
+        verified_pairs += 1
+    return verified_pairs == pair_count
 
 
 def eligible_pull_number(
@@ -128,12 +132,44 @@ def eligible_pull_number(
     return None
 
 
+def load_policy(path: Path) -> Policy:
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(policy, dict):
+        raise TypeError("expected an object")
+    workflows = policy.get("workflows")
+    if (
+        not isinstance(workflows, list)
+        or not workflows
+        or not all(isinstance(workflow, str) and workflow for workflow in workflows)
+    ):
+        raise ValueError("workflows must be a nonempty list of paths")
+
+    for field in ("required_checks", "allowed_skipped_checks"):
+        checks = policy.get(field)
+        if not isinstance(checks, dict) or not all(
+            name and isinstance(source, str) and source for name, source in checks.items()
+        ):
+            raise ValueError(f"{field} must map check names to GitHub App slugs")
+    if not policy["required_checks"]:
+        raise ValueError("required_checks must name at least one check")
+
+    return {
+        "workflows": workflows,
+        "required_checks": policy["required_checks"],
+        "allowed_skipped_checks": policy["allowed_skipped_checks"],
+    }
+
+
 def main() -> None:
     policy_path, comparison_path, tested_pins_path = map(Path, sys.argv[1:])
+    try:
+        policy = load_policy(policy_path)
+    except (TypeError, ValueError) as exc:
+        raise SystemExit(f"Invalid Dependabot policy: {exc}") from exc
     number = eligible_pull_number(
         json.load(sys.stdin),
         json.loads(comparison_path.read_text(encoding="utf-8")),
-        json.loads(policy_path.read_text(encoding="utf-8")),
+        policy,
         os.environ["GITHUB_SHA"],
         os.environ["TESTED_SHA"],
         set(tested_pins_path.read_text(encoding="utf-8").splitlines()),
