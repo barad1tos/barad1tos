@@ -38,7 +38,7 @@ jobs:
                 pullRequests(headRefName: $branch, baseRefName: "main", states: OPEN, first: 1) {
                   totalCount
                   nodes {
-                    number headRefOid baseRefOid isDraft isCrossRepository mergeStateStatus reviewDecision
+                    number headRefOid baseRefOid isDraft isCrossRepository mergeStateStatus reviewDecision changedFiles
                     author { ... on Bot { login } }
                     reviewRequests(first: 1) { totalCount }
                     reviewThreads(first: 100) { totalCount nodes { isResolved } }
@@ -70,26 +70,24 @@ jobs:
         shell: bash
         run: |
           repo="repos/$GITHUB_REPOSITORY"
-          gh api "$repo/compare/$GITHUB_SHA...$TESTED_SHA" > "$RUNNER_TEMP/compare.json"
+          policy="$RUNNER_TEMP/dependabot-policy.json"
+          comparison="$RUNNER_TEMP/dependabot-compare.json"
+          tested_pins="$RUNNER_TEMP/dependabot-verified.txt"
+          yq -o=json '.' .github/dependabot-policy.yml > "$policy"
+          verification_workflow=$(yq -er '.verification.workflow' "$policy")
+          verification_job=$(yq -er '.verification.job' "$policy")
+
+          gh api "$repo/compare/$GITHUB_SHA...$TESTED_SHA" > "$comparison"
           # Every promoted pin must also occur in the verification job at the tested SHA.
-          gh api "$repo/contents/.github/workflows/deploy-worker.yml?ref=$TESTED_SHA" \
+          gh api "$repo/contents/$verification_workflow?ref=$TESTED_SHA" \
             -H 'Accept: application/vnd.github.raw+json' |
-            yq -r '.jobs.verify.steps[] | select(has("uses")) | .uses' > "$RUNNER_TEMP/verified.txt"
+            VERIFY_JOB="$verification_job" yq -r '.jobs[strenv(VERIFY_JOB)].steps[] | select(has("uses")) | .uses' \
+              > "$tested_pins"
           # External checks may still be running when Verify Worker finishes.
           for delay in 0 10 20 30 60 60 60; do
             sleep "$delay"
             number=$(gh api graphql -f branch="$BRANCH" -f query="$PR_QUERY" |
-              node --input-type=module -e '
-                import { readFileSync } from "node:fs";
-                import { json } from "node:stream/consumers";
-                import { canMerge } from "./scripts/allow-dependabot.mjs";
-                const { GITHUB_SHA, TESTED_SHA, RUNNER_TEMP } = process.env;
-                const pulls = (await json(process.stdin)).data.repository.pullRequests;
-                const diff = JSON.parse(readFileSync(RUNNER_TEMP + "/compare.json", "utf8"));
-                const verified = new Set(readFileSync(RUNNER_TEMP + "/verified.txt", "utf8").trim().split("\n"));
-                const [pull] = pulls.nodes;
-                if (pulls.totalCount === 1 && canMerge(pull, diff, GITHUB_SHA, TESTED_SHA, verified)) console.log(pull.number);
-              ')
+              python3 scripts/allow_dependabot.py "$policy" "$comparison" "$tested_pins")
             if [[ -n "$number" ]]; then
               merged=$(gh api --method PUT "$repo/pulls/$number/merge" -f sha="$TESTED_SHA" --jq .merged)
               test "$merged" = true

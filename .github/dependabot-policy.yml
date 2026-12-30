@@ -1,0 +1,12 @@
+workflows:
+  - .github/workflows/deploy-worker.yml
+  - .github/workflows/dependabot-auto-merge.yml
+verification:
+  workflow: .github/workflows/deploy-worker.yml
+  job: verify
+required_checks:
+  Verify Worker: github-actions
+  GitGuardian Security Checks: gitguardian
+  Sourcery review: sourcery-ai
+allowed_skipped_checks:
+  Deploy Worker: github-actions
