@@ -1,0 +1,72 @@
+name: dependabot-merge-audit
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Merge Dependabot Actions updates]
+    types: [completed]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/dependabot-merge-audit.yml
+      - scripts/dependabot_merge_audit.py
+      - scripts/test_dependabot_merge_audit.py
+
+permissions: {}
+
+jobs:
+  audit:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'barad1tos/barad1tos' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Read the verdict for the two SHAs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          TRUSTED_BASE: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          audit="$RUNNER_TEMP/dependabot_merge_audit.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/dependabot_merge_audit.py?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$audit"
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            SOURCE_RUN=$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/dependabot-auto-merge.yml/runs?branch=main&event=workflow_run&status=success&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')
+            if [[ -z "$SOURCE_RUN" ]]; then
+              echo "::notice::No successful Dependabot merge workflow run exists."
+              exit 0
+            fi
+          else
+            args=(--base-sha "$TRUSTED_BASE")
+          fi
+          python3 "$audit" "$GITHUB_REPOSITORY" "$SOURCE_RUN" "${args[@]}" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      - name: Test the verdict reader
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          for file in dependabot_merge_audit.py test_dependabot_merge_audit.py; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$file?ref=$GITHUB_SHA" \
+              -H 'Accept: application/vnd.github.raw+json' > "$file"
+          done
+          unset GH_TOKEN
+          python3 -B -m unittest test_dependabot_merge_audit.py
