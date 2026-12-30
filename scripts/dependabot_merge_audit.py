@@ -47,6 +47,31 @@ class AuditError(ValueError):
         return self.message
 
 
+def github_read_error(endpoint: str, headers: str, body: str, stderr: str) -> AuditError:
+    status = HTTP_STATUS.search(stderr)
+    code = int(status[1]) if status else None
+    if code == 429 or (code == 403 and (EXHAUSTED_LIMIT.search(headers) or LIMIT_MESSAGE.search(body + stderr))):
+        return AuditError(
+            "rate_limited", f"GitHub rate-limited {endpoint}", "Retry after the limit resets", retryable=True
+        )
+    if code is None and TRANSPORT_TIMEOUT.search(stderr):
+        return AuditError(
+            "github_timeout", f"GitHub timed out reading {endpoint}", "Retry the read later", retryable=True
+        )
+    if code is not None and code >= 500:
+        return AuditError(
+            "github_unavailable",
+            f"GitHub returned HTTP {code} for {endpoint}",
+            "Retry the read later",
+            retryable=True,
+        )
+    return AuditError(
+        "github_read_failed",
+        f"Could not read {endpoint}",
+        "Check the repository, run ID, and GitHub Actions read access",
+    )
+
+
 def github_object(repository: str, endpoint: str) -> dict[str, Any]:
     try:
         result = subprocess.run(
@@ -67,30 +92,7 @@ def github_object(repository: str, endpoint: str) -> dict[str, Any]:
 
     headers, _, body = result.stdout.partition("\n\n")
     if result.returncode:
-        status = HTTP_STATUS.search(result.stderr)
-        code = int(status[1]) if status else None
-        if code == 429 or (
-            code == 403 and (EXHAUSTED_LIMIT.search(headers) or LIMIT_MESSAGE.search(body + result.stderr))
-        ):
-            raise AuditError(
-                "rate_limited", f"GitHub rate-limited {endpoint}", "Retry after the limit resets", retryable=True
-            )
-        if code is None and TRANSPORT_TIMEOUT.search(result.stderr):
-            raise AuditError(
-                "github_timeout", f"GitHub timed out reading {endpoint}", "Retry the read later", retryable=True
-            )
-        if code is not None and code >= 500:
-            raise AuditError(
-                "github_unavailable",
-                f"GitHub returned HTTP {code} for {endpoint}",
-                "Retry the read later",
-                retryable=True,
-            )
-        raise AuditError(
-            "github_read_failed",
-            f"Could not read {endpoint}",
-            "Check the repository, run ID, and GitHub Actions read access",
-        )
+        raise github_read_error(endpoint, headers, body, result.stderr)
     try:
         payload = json.loads(body)
     except json.JSONDecodeError as exc:
