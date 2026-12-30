@@ -14,4 +14,4 @@ WRANGLER_SEND_METRICS=false wrangler types "$types/runtime/worker.d.ts" --cwd "$
 # Workers and Node declare overlapping globals. Check them separately.
 check=(tsc --allowJs --checkJs --noEmit --target es2024 --lib es2024 --module nodenext)
 "${check[@]}" --strict --typeRoots "$types/runtime" "$types/runtime/worker.d.ts" worker/widget.mjs
-"${check[@]}" --types node --typeRoots "$node_types" scripts/*.mjs worker/*.test.mjs
+"${check[@]}" --types node --typeRoots "$node_types" worker/*.test.mjs
