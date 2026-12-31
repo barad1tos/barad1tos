@@ -187,6 +187,22 @@ jobs:
           terraform test
           tflint
 
+      - name: Check out the pinned release guard
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: barad1tos/infrastructure
+          ref: efc83fb3197b0032c0ebda04cbb1cd119979fc1a
+          path: infrastructure-release-guard
+          ssh-key: ${{ secrets.INFRASTRUCTURE_DEPLOY_KEY }}
+          persist-credentials: false
+          sparse-checkout: |
+            /checks/profile-lastfm/
+          sparse-checkout-cone-mode: false
+
+      - name: Test the pinned release guard
+        working-directory: infrastructure-release-guard/checks/profile-lastfm
+        run: python3 -B tests/test_release_guard.py
+
       - name: Apply only a Worker version and deployment
         working-directory: infrastructure/workers/profile-lastfm
         shell: bash
@@ -250,10 +266,18 @@ jobs:
               ;;
             *) exit "$result" ;;
           esac
-          terraform show -json "$plan" | node allow-release.mjs "$TF_VAR_build_dir/widget.js" || {
+          # Keep the rendered JSON private and validate the same saved plan passed to apply.
+          if ! (
+            guard_dir=$(mktemp -d "$RUNNER_TEMP/lastfm-release-guard.XXXXXX") &&
+              trap 'rm -r -- "$guard_dir"' EXIT &&
+              terraform show -json "$plan" > "$guard_dir/plan.json" &&
+              TF_DATA_DIR="$guard_dir/data" terraform -chdir="$GITHUB_WORKSPACE/infrastructure-release-guard/checks/profile-lastfm" plan \
+                -input=false -refresh=false -lock=false -state="$guard_dir/guard.tfstate" \
+                -var="plan_file=$guard_dir/plan.json" -var="bundle_file=$TF_VAR_build_dir/widget.js"
+          ) >/dev/null 2>&1; then
             echo "::error::The plan exceeds the scope of an automatic Worker release."
             exit 1
-          }
+          fi
           terraform apply -json -lock-timeout=2m "$plan" | terraform_log
           terraform plan -json -lock-timeout=2m -detailed-exitcode | terraform_log
 
