@@ -8,9 +8,10 @@ from lastfm_json import reject_json_constant
 
 
 def contains_merge(pages: object, branch: str, sha: str) -> bool:
-    """Require a merged pull request with the exact base branch and merge SHA."""
+    """Validate each page and look for a merged pull with the exact base and SHA."""
     if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):
         raise ValueError("Expected pages of pull requests")
+    matched = False
     for pull in chain.from_iterable(pages):
         if not isinstance(pull, dict):
             raise TypeError("Expected a pull request object")
@@ -21,8 +22,8 @@ def contains_merge(pages: object, branch: str, sha: str) -> bool:
         if not isinstance(base, dict):
             raise TypeError("Expected a pull request base object")
         if base.get("ref") == branch and pull.get("merge_commit_sha") == sha:
-            return True
-    return False
+            matched = True
+    return matched
 
 
 def main() -> int:

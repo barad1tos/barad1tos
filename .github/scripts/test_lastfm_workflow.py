@@ -71,10 +71,13 @@ class LastfmMergeTests(unittest.TestCase):
             "merge_commit_sha": SHA,
             "title": PRIVATE,
         }
+        matching_pull = pull | {"base": {"ref": "main"}}
         malformed = (
             PRIVATE,
             json.dumps([[pull]]),
             json.dumps([[pull | {"base": None}]]),
+            json.dumps([[pull], [matching_pull]]),
+            json.dumps([[matching_pull], [pull]]),
             json.dumps([[pull | {"base": {"ref": "main"}, "bad_value": float("nan")}]]),
         )
         for payload in malformed:
