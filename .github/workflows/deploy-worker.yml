@@ -9,6 +9,7 @@ on:
       - worker/**
       - "!worker/README.md"
       - .github/workflows/deploy-worker.yml
+      - .github/scripts/lastfm_*.py
 
 permissions:
   contents: read
@@ -33,6 +34,9 @@ jobs:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Identify the merged pull request
         id: merge
         shell: bash
@@ -43,13 +47,7 @@ jobs:
           for delay in 0 5 15; do
             sleep "$delay"
             merged=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
-              node --input-type=module -e '
-                import {json} from "node:stream/consumers";
-                const pages = await json(process.stdin);
-                const merged = pages.flat().some(pr => pr.merged_at &&
-                  pr.base.ref === "main" && pr.merge_commit_sha === process.env.GITHUB_SHA);
-                console.log(merged);
-              ')
+              python3 -B .github/scripts/lastfm_merge.py "$GITHUB_REF_NAME" "$GITHUB_SHA")
             if [[ "$merged" == true ]]; then
               echo "merged=true" >> "$GITHUB_OUTPUT"
               exit 0
@@ -58,9 +56,6 @@ jobs:
           echo "::notice::No merged PR found for this commit. Skipping deployment."
           echo "Deployment skipped. If this was a merge, re-run the workflow." >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "^24.23.0"
@@ -71,6 +66,8 @@ jobs:
           prek-version: "0.6.2"
           cache: false
           extra-args: node-test --all-files --verbose
+      - name: Test the Worker release checks
+        run: python3 -B -m unittest discover -s .github/scripts
       - name: Test the Dependabot policy
         run: python3 -B -m unittest discover -s scripts -p test_allow_dependabot.py
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -138,7 +135,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           git fetch --no-tags --depth=1 origin main
-          git diff --exit-code --stat HEAD FETCH_HEAD -- worker ':!worker/README.md' .github/workflows/deploy-worker.yml
+          git diff --exit-code --stat HEAD FETCH_HEAD -- worker ':!worker/README.md' \
+            .github/workflows/deploy-worker.yml ':(glob).github/scripts/lastfm_*.py'
           git fetch --no-tags --depth=1 origin "$BEFORE"
           changes=$(git diff --name-only "$BEFORE" HEAD -- worker ':!worker/README.md')
           if [[ -n "$changes" ]]; then
@@ -150,10 +148,6 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/bundle
           digest-mismatch: error
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-          package-manager-cache: false
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
@@ -220,27 +214,7 @@ jobs:
           plan="$RUNNER_TEMP/worker.tfplan"
           # Keep the bundle and resource attributes out of public logs.
           terraform_log() {
-            node --input-type=module -e '
-              import {createInterface} from "node:readline";
-              try {
-                for await (const line of createInterface({input: process.stdin})) {
-                  const event = JSON.parse(line);
-                  if (event.type === "diagnostic") {
-                    const level = event.diagnostic.severity === "warning" ? "warning" : "error";
-                    console.error("::error::Terraform " + level + ". Inspect the command locally.");
-                    process.exitCode = 1;
-                  }
-                  if (event.type === "change_summary") {
-                    const {add, change, remove} = event.changes;
-                    if (![add, change, remove].every(Number.isInteger)) throw new Error();
-                    console.log(add + " to add, " + change + " to change, " + remove + " to remove.");
-                  }
-                }
-              } catch {
-                console.error("::error::Invalid Terraform log stream.");
-                process.exitCode = 1;
-              }
-            '
+            python3 -B "$GITHUB_WORKSPACE/.github/scripts/lastfm_terraform_log.py"
           }
           # Terraform 1.13 prints a plain-text backend banner even with init -json.
           # Keep init output private because backend diagnostics can include credentials.
