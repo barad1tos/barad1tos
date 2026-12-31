@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import NoReturn
+
+from lastfm_json import reject_json_constant
 
 
 def format_event(event: object) -> tuple[str, bool] | None:
-    """Return a safe message and whether the event fails the workflow."""
+    """Return a safe message and failure flag, or None for ignored events."""
     if not isinstance(event, dict):
         raise TypeError("Expected a Terraform event object")
     if event.get("type") == "diagnostic":
@@ -28,13 +29,8 @@ def format_event(event: object) -> tuple[str, bool] | None:
     return None
 
 
-def reject_json_constant(_token: str) -> NoReturn:
-    """Reject non-JSON values accepted by the default decoder."""
-    raise ValueError("Invalid JSON constant")
-
-
 def main() -> int:
-    """Stream safe messages and fail on any diagnostic or malformed input."""
+    """Stream safe messages and fail on diagnostics or invalid event data."""
     failed = False
     try:
         for line in sys.stdin.buffer:
