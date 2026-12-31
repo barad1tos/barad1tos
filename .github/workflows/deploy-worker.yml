@@ -267,17 +267,23 @@ jobs:
             *) exit "$result" ;;
           esac
           # Keep the rendered JSON private and validate the same saved plan passed to apply.
-          if ! (
-            guard_dir=$(mktemp -d "$RUNNER_TEMP/lastfm-release-guard.XXXXXX") &&
-              trap 'rm -r -- "$guard_dir"' EXIT &&
-              terraform show -json "$plan" > "$guard_dir/plan.json" &&
-              TF_DATA_DIR="$guard_dir/data" terraform -chdir="$GITHUB_WORKSPACE/infrastructure-release-guard/checks/profile-lastfm" plan \
-                -input=false -refresh=false -lock=false -state="$guard_dir/guard.tfstate" \
-                -var="plan_file=$guard_dir/plan.json" -var="bundle_file=$TF_VAR_build_dir/widget.js"
-          ) >/dev/null 2>&1; then
-            echo "::error::The plan exceeds the scope of an automatic Worker release."
-            exit 1
-          fi
+          (
+            if ! guard_dir=$(mktemp -d "$RUNNER_TEMP/lastfm-release-guard.XXXXXX" 2>/dev/null); then
+              echo "::error::Could not create the release check directory."
+              exit 1
+            fi
+            trap 'rm -r -- "$guard_dir"' EXIT
+            if ! terraform show -json "$plan" > "$guard_dir/plan.json" 2>/dev/null; then
+              echo "::error::Could not render the saved Worker plan for release verification."
+              exit 1
+            fi
+            if ! TF_DATA_DIR="$guard_dir/data" terraform -chdir="$GITHUB_WORKSPACE/infrastructure-release-guard/checks/profile-lastfm" plan \
+              -input=false -refresh=false -lock=false -state="$guard_dir/guard.tfstate" \
+              -var="plan_file=$guard_dir/plan.json" -var="bundle_file=$TF_VAR_build_dir/widget.js" >/dev/null 2>&1; then
+              echo "::error::Terraform could not validate the saved Worker plan. Check the release guard locally."
+              exit 1
+            fi
+          ) || exit 1
           terraform apply -json -lock-timeout=2m "$plan" | terraform_log
           terraform plan -json -lock-timeout=2m -detailed-exitcode | terraform_log
 
